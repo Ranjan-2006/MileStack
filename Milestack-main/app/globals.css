@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * GLOBAL BRAND PALETTE — the single source of truth for color.
+ *
+ *   Background  #F6EADB  (hsl 33 60% 91%)    — page canvas
+ *   Card        #FFFFFF  (hsl 0 0% 100%)     — cards, on #E2D2C1 borders
+ *   Border      #E2D2C1  (hsl 31 36% 82%)    — card / divider borders
+ *   Primary     #6A2C4A  (hsl 331 41% 29%)   — headings, primary buttons, borders
+ *   Accent      #F3A766  (hsl 28 86% 68%)    — badge/highlight BACKGROUNDS only
+ *   Body ink    #2B111E  (hsl 330 43% 12%)   — body text
+ *
+ * ACCESSIBILITY RULE: the apricot accent is never used as text on the warm
+ * background. Accent is used only as a fill behind dark bold text
+ * (ink #2B111E via --accent-foreground, or plum via --primary / --accent-strong).
+ *
+ * All shadcn/ui components read these variables, so every component inherits
+ * the brand colors automatically.
+ */
+@layer base {
+  :root {
+    /* Brand tokens */
+    --primary: 331 41% 29%; /* #6A2C4A deep plum */
+    --primary-foreground: 33 60% 91%; /* #F6EADB cream text on plum */
+    --accent: 28 86% 68%; /* #F3A766 warm apricot */
+    --accent-foreground: 330 43% 12%; /* #2B111E ink on apricot */
+    /* Accent tints — apricot fills that always carry dark bold text. */
+    --accent-strong: 331 41% 26%; /* plum, for text on an apricot tint */
+    --accent-tint-strong: 30 88% 84%; /* solid apricot tint fill */
+    --accent-tint-soft: 32 90% 92%; /* softer apricot tint fill */
+    --accent-tint-border: 28 70% 70%; /* apricot tint border */
+    --background: 33 60% 91%; /* #F6EADB */
+    --foreground: 330 43% 12%; /* #2B111E body ink */
+
+    /* Surfaces */
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 330 43% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 330 43% 12%;
+    --secondary: 33 45% 88%; /* warm neutral fill on the canvas */
+    --secondary-foreground: 331 41% 24%;
+    --muted: 33 42% 86%;
+    --muted-foreground: 330 14% 36%;
+    --border: 31 36% 82%; /* #E2D2C1 */
+    --input: 31 30% 74%;
+    --ring: 331 41% 29%; /* plum focus ring */
+    --destructive: 330 52% 24%; /* deep plum-ink, inside the palette */
+    --destructive-foreground: 33 60% 91%;
+
+    --radius: 0.625rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-primary;
+  }
+}
