@@ -323,6 +323,11 @@ export async function setDemoRoleAction(formData: FormData): Promise<void> {
 
 export async function resetDemoDataAction(): Promise<void> {
   resetStore();
+  (await cookies()).set(ROLE_COOKIE, "client", {
+    path: "/",
+    sameSite: "lax",
+    maxAge: 60 * 60 * 24 * 30,
+  });
   revalidatePath("/", "layout");
   redirect("/projects/proj_atlas");
 }

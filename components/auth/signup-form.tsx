@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { Github } from "lucide-react";
 
@@ -16,6 +17,15 @@ const ROLES = [
   { value: "freelancer", label: "Freelancer", hint: "I deliver code & design work" },
   { value: "client", label: "Client", hint: "I hire and fund milestones" },
 ] as const;
+
+function OAuthSubmitButton({ children }: { children: React.ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" variant="outline" className="w-full" disabled={pending}>
+      {pending ? "Connecting…" : children}
+    </Button>
+  );
+}
 
 export function SignupForm({ next = "" }: { next?: string }) {
   const [state, formAction, isPending] = useActionState(signUpWithEmail, {
@@ -111,16 +121,16 @@ export function SignupForm({ next = "" }: { next?: string }) {
         <form action={signInWithGoogle}>
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="role" value={role} />
-          <Button type="submit" variant="outline" className="w-full" disabled={isPending}>
+          <OAuthSubmitButton>
             <GoogleIcon className="h-4 w-4" /> Sign up with Google
-          </Button>
+          </OAuthSubmitButton>
         </form>
         <form action={signInWithGitHub}>
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="role" value={role} />
-          <Button type="submit" variant="outline" className="w-full" disabled={isPending}>
+          <OAuthSubmitButton>
             <Github aria-hidden /> Sign up with GitHub
-          </Button>
+          </OAuthSubmitButton>
         </form>
       </div>
 

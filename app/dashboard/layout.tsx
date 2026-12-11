@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
+import { ProfileSyncNotice } from "@/components/auth/profile-sync-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -45,12 +46,25 @@ export default async function DashboardLayout({
     .eq("id", user.id)
     .maybeSingle();
 
+  const metadataName =
+    typeof user.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name
+      : typeof user.user_metadata?.name === "string"
+        ? user.user_metadata.name
+        : null;
+  const metadataRole =
+    user.user_metadata?.role === "client" ||
+    user.user_metadata?.role === "freelancer"
+      ? user.user_metadata.role
+      : null;
+
   return (
     <div className="min-h-screen bg-background">
       <DashboardHeader
-        name={profile?.full_name || user.email || null}
-        role={profile?.role || (user.user_metadata?.role as string) || null}
+        name={profile?.full_name || metadataName || user.email || null}
+        role={metadataRole || profile?.role || null}
       />
+      <ProfileSyncNotice />
       {children}
     </div>
   );

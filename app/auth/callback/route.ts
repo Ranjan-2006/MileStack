@@ -28,37 +28,77 @@ export async function GET(request: NextRequest) {
 
     if (!error) {
       const requested = searchParams.get("role");
-      const role =
-        requested === "client" || requested === "freelancer"
-          ? requested
-          : (data.user?.user_metadata?.role as string | undefined);
+      const requestedRole =
+        requested === "client" || requested === "freelancer" ? requested : null;
+      let profileSyncFailed = false;
 
-      // OAuth signups skip the form's role picker, so the chosen role rides
-      // along in ?role=. Persist it to both places the app reads (metadata
-      // for middleware, users.role for dashboards/RLS). Best-effort: a failed
-      // profile update must not block the sign-in itself. RLS permits this
-      // via the users_update_self policy.
-      if (
-        (requested === "client" || requested === "freelancer") &&
-        data.user
-      ) {
-        if (data.user.user_metadata?.role !== requested) {
-          await supabase.auth.updateUser({ data: { role: requested } });
+      if (data.user) {
+        let canWriteRole = true;
+        if (
+          requestedRole &&
+          data.user.user_metadata?.role !== requestedRole
+        ) {
+          const { error: metadataError } = await supabase.auth.updateUser({
+            data: { role: requestedRole },
+          });
+          if (metadataError) {
+            canWriteRole = false;
+            profileSyncFailed = true;
+            console.error("[auth/callback] role metadata update failed:", metadataError);
+          }
         }
-        await supabase
+
+        const { data: profile, error: profileError } = await supabase
           .from("users")
-          .update({ role: requested })
+          .select("full_name")
           .eq("id", data.user.id)
-          .neq("role", requested);
+          .maybeSingle();
+
+        if (profileError) {
+          profileSyncFailed = true;
+          console.error("[auth/callback] profile lookup failed:", profileError);
+        } else {
+          const metadataName =
+            typeof data.user.user_metadata?.full_name === "string"
+              ? data.user.user_metadata.full_name.trim()
+              : typeof data.user.user_metadata?.name === "string"
+                ? data.user.user_metadata.name.trim()
+                : "";
+          const updates: { role?: string; full_name?: string } = {};
+
+          if (requestedRole && canWriteRole) updates.role = requestedRole;
+          if (!profile?.full_name && metadataName) {
+            updates.full_name = metadataName;
+          }
+
+          if (Object.keys(updates).length > 0) {
+            const { error: updateError } = await supabase
+              .from("users")
+              .update(updates)
+              .eq("id", data.user.id);
+            if (updateError) {
+              profileSyncFailed = true;
+              console.error("[auth/callback] profile update failed:", updateError);
+            }
+          }
+        }
       }
 
+      const role =
+        requestedRole ??
+        (data.user?.user_metadata?.role === "client" ||
+        data.user?.user_metadata?.role === "freelancer"
+          ? data.user.user_metadata.role
+          : undefined);
       const destination =
         safeNext !== "/dashboard"
           ? safeNext
           : role === "client"
             ? "/dashboard/client"
             : "/dashboard/freelancer";
-      return NextResponse.redirect(`${reqOrigin}${destination}`);
+      const target = new URL(destination, reqOrigin);
+      if (profileSyncFailed) target.searchParams.set("profileSync", "failed");
+      return NextResponse.redirect(target);
     }
   }
 

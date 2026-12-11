@@ -109,6 +109,7 @@ export async function resolveDispute(
   }
 
   revalidatePath("/admin/disputes/[disputeId]", "page");
+  revalidatePath("/admin");
   revalidatePath("/dashboard");
   return { data: updated as Dispute, error: null };
 }
@@ -203,5 +204,6 @@ export async function raiseDispute(
   }
 
   revalidatePath("/dashboard");
+  revalidatePath("/admin");
   return { data: data as Dispute, error: null };
 }

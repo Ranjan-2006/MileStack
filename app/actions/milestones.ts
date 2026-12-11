@@ -338,6 +338,14 @@ export async function releaseMilestone(
     };
   }
 
+  if (process.env.NODE_ENV === "production") {
+    return {
+      data: null,
+      error:
+        "Payout is not configured. Set the Supabase service role and Razorpay credentials before releasing escrow.",
+    };
+  }
+
   const { supabase, user } = await requireUser();
   if (!user) return { data: null, error: "Not authenticated. Sign in first." };
 

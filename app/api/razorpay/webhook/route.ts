@@ -87,6 +87,18 @@ export async function POST(request: Request) {
     });
 
     if (!result.ok) {
+      if (result.duplicatePayment) {
+        console.error("[razorpay/webhook] captured payment needs reconciliation:", {
+          milestoneId,
+          orderId,
+          paymentId,
+        });
+        return NextResponse.json({
+          ok: true,
+          duplicatePayment: true,
+          error: result.error,
+        });
+      }
       // 500 so Razorpay retries — transient DB issues recover on retry.
       return NextResponse.json({ error: result.error }, { status: 500 });
     }

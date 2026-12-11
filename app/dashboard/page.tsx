@@ -20,6 +20,11 @@ export default async function DashboardIndex() {
     .eq("id", user.id)
     .maybeSingle();
 
-  const role = profile?.role ?? (user.user_metadata?.role as string) ?? "freelancer";
+  const metadataRole =
+    user.user_metadata?.role === "client" ||
+    user.user_metadata?.role === "freelancer"
+      ? user.user_metadata.role
+      : null;
+  const role = metadataRole ?? profile?.role ?? "freelancer";
   redirect(role === "client" ? "/dashboard/client" : "/dashboard/freelancer");
 }

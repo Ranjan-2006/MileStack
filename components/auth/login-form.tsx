@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, Suspense } from "react";
+import { useFormStatus } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Github } from "lucide-react";
 
@@ -11,6 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+
+function OAuthSubmitButton({ children }: { children: React.ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" variant="outline" className="w-full" disabled={pending}>
+      {pending ? "Connecting…" : children}
+    </Button>
+  );
+}
 
 function LoginFormInner() {
   const searchParams = useSearchParams();
@@ -66,15 +76,15 @@ function LoginFormInner() {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <form action={signInWithGoogle}>
           <input type="hidden" name="next" value={next} />
-          <Button type="submit" variant="outline" className="w-full" disabled={isPending}>
+          <OAuthSubmitButton>
             <GoogleIcon className="h-4 w-4" /> Continue with Google
-          </Button>
+          </OAuthSubmitButton>
         </form>
         <form action={signInWithGitHub}>
           <input type="hidden" name="next" value={next} />
-          <Button type="submit" variant="outline" className="w-full" disabled={isPending}>
+          <OAuthSubmitButton>
             <Github aria-hidden /> Continue with GitHub
-          </Button>
+          </OAuthSubmitButton>
         </form>
       </div>
     </div>

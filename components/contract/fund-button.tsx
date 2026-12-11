@@ -152,6 +152,7 @@ export function FundButton({
               });
               const verify = await verifyRes.json().catch(() => null);
               if (!verifyRes.ok || !verify?.ok) {
+                if (verify?.duplicatePayment === true) router.refresh();
                 throw new Error(
                   verify?.error ??
                     "Payment received, but funding could not be confirmed."

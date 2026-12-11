@@ -100,7 +100,10 @@ export async function POST(request: Request) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json(
+        { error: result.error, duplicatePayment: result.duplicatePayment },
+        { status: result.duplicatePayment ? 409 : 400 }
+      );
     }
 
     // Hand the payment id back so the (possibly anonymous) payer gets an
