@@ -6,6 +6,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 import { MilestoneCard } from "@/components/projects/milestone-card";
 import { DisputeDrawer } from "@/components/projects/dispute-drawer";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 import type { Persona, ProjectDetail } from "@/lib/spec/types";
 
 /**
@@ -27,11 +28,11 @@ export function MilestoneTimeline({
   const [drawer, setDrawer] = useState<{ milestoneId: string; title: string } | null>(null);
 
   const realtimeReady = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    getSupabaseUrl() && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   );
 
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const url = getSupabaseUrl();
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !key) return;
 

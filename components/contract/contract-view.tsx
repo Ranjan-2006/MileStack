@@ -141,10 +141,12 @@ export function ContractView({
   project,
   freelancer,
   escrowByMilestone = {},
+  razorpayTestMode = false,
 }: {
   project: Project;
   freelancer: { full_name: string | null; email: string } | null;
   escrowByMilestone?: Record<string, MilestonePaymentReceipt>;
+  razorpayTestMode?: boolean;
 }) {
   const milestones = ((project.milestones ?? []) as Milestone[])
     .slice()
@@ -306,6 +308,7 @@ export function ContractView({
                           milestoneId={m.id}
                           milestoneTitle={m.title}
                           amount={Number(m.amount)}
+                          razorpayTestMode={razorpayTestMode}
                         />
                       </div>
                     )}

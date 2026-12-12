@@ -129,6 +129,7 @@ export default async function ContractPage({
           : null
       }
       escrowByMilestone={escrowByMilestone}
+      razorpayTestMode={(process.env.RAZORPAY_KEY_ID ?? "").startsWith("rzp_test_")}
     />
   );
 }

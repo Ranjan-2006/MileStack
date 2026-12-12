@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 const AUTH_ROUTES = ["/auth/login", "/auth/signup"];
 
@@ -13,7 +14,7 @@ const AUTH_ROUTES = ["/auth/login", "/auth/signup"];
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = getSupabaseUrl();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   // Without Supabase env there is no session to check; pages render their own

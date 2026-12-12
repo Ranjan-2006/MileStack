@@ -1,4 +1,5 @@
 import { acceptProjectInvite } from "@/app/actions/projects";
+import { ClientProjectForm } from "@/components/dashboard/client-project-form";
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { ProjectCard } from "@/components/dashboard/project-card";
 import { ReadyForReviewBanner } from "@/components/dashboard/ready-for-review-banner";
@@ -40,6 +41,8 @@ export default async function ClientDashboardPage() {
           Fund milestones, review delivered work, and release escrow with confidence.
         </p>
       </div>
+
+      {isSupabaseConfigured() && <ClientProjectForm />}
 
       {/* Prominent Accent #F3A766 review notification — fed by automated
           verification (GitHub PR merges, Figma checks) and submissions. */}
@@ -91,7 +94,7 @@ export default async function ClientDashboardPage() {
               <Inbox className="h-9 w-9 text-muted-foreground" aria-hidden />
               <p className="font-medium">No projects yet</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                When a freelancer invites you to a project, it will appear here.
+                Create a project above or accept a freelancer&apos;s invitation.
                 You can then fund milestones into escrow and release them on approval.
               </p>
             </CardContent>

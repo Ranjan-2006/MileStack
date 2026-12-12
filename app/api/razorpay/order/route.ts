@@ -107,11 +107,13 @@ export async function POST(request: Request) {
       },
     });
 
+    const keyId = razorpayKeyId();
     return NextResponse.json({
       orderId: order.id as string,
       amount: amountPaise,
       currency: "INR",
-      keyId: razorpayKeyId(),
+      keyId,
+      testMode: keyId.startsWith("rzp_test_"),
       milestoneTitle: milestone.title as string,
     });
   } catch (err) {

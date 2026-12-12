@@ -76,11 +76,13 @@ export function FundButton({
   milestoneId,
   milestoneTitle,
   amount,
+  razorpayTestMode,
 }: {
   projectId: string;
   milestoneId: string;
   milestoneTitle: string;
   amount: number;
+  razorpayTestMode: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -270,6 +272,12 @@ export function FundButton({
           Paid via Razorpay · no platform fee — the deposit is the full
           milestone amount, held in escrow until it is verified or
           auto-released.
+          {razorpayTestMode && (
+            <>
+              {" "}Test mode: use <code>success@razorpay</code> to simulate
+              success or <code>failure@razorpay</code> to simulate failure.
+            </>
+          )}
         </p>
       )}
     </div>
