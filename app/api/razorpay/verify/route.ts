@@ -10,6 +10,7 @@ import {
 import {
   RAZORPAY_NOT_CONFIGURED_ERROR,
   RazorpayError,
+  captureRazorpayPayment,
   fetchRazorpayOrder,
   fetchRazorpayPayment,
   isRazorpayConfigured,
@@ -66,24 +67,23 @@ export async function POST(request: Request) {
   }
 
   try {
-    // 2) Server-side truth: the payment exists, belongs to this order, and
-    //    was actually captured (capture: "automatic" on order creation).
-    const payment = await fetchRazorpayPayment(paymentId);
+    // 2) Server-side truth: the payment exists and belongs to this order.
+    let payment = await fetchRazorpayPayment(paymentId);
     if (payment.order_id !== orderId) {
       return NextResponse.json(
         { error: "Payment does not belong to this order." },
         { status: 400 }
       );
     }
-    if (payment.captured !== true) {
+
+    // 3) Resolve the milestone from the Razorpay order — not from the client.
+    const order = await fetchRazorpayOrder(orderId);
+    if (order.id !== orderId || order.currency !== "INR") {
       return NextResponse.json(
-        { error: "Payment is authorized but not captured yet." },
-        { status: 409 }
+        { error: "Order does not match this INR milestone payment." },
+        { status: 400 }
       );
     }
-
-    // 3) Resolve the milestone from the order's notes — not from the client.
-    const order = await fetchRazorpayOrder(orderId);
     const milestoneId = order?.notes?.milestone_id as string | undefined;
     if (!milestoneId) {
       return NextResponse.json(
@@ -92,11 +92,38 @@ export async function POST(request: Request) {
       );
     }
 
+    const orderAmountPaise = Number(order.amount);
+    const paymentAmountPaise = Number(payment.amount);
+    if (
+      !Number.isSafeInteger(orderAmountPaise) ||
+      orderAmountPaise <= 0 ||
+      payment.currency !== "INR" ||
+      paymentAmountPaise !== orderAmountPaise
+    ) {
+      return NextResponse.json(
+        { error: "Payment amount does not match the Razorpay order." },
+        { status: 400 }
+      );
+    }
+
+    // If the Razorpay account is not set to auto-capture, capture the
+    // authorized payment explicitly, then re-read its server-side status.
+    if (payment.captured !== true && payment.status === "authorized") {
+      await captureRazorpayPayment(paymentId, orderAmountPaise);
+      payment = await fetchRazorpayPayment(paymentId);
+    }
+    if (payment.captured !== true) {
+      return NextResponse.json(
+        { error: "Razorpay has not captured this payment yet." },
+        { status: 409 }
+      );
+    }
+
     const result = await markMilestoneFunded({
       milestoneId,
       razorpayOrderId: orderId,
       razorpayPaymentId: paymentId,
-      amountPaise: Number(payment.amount),
+      amountPaise: paymentAmountPaise,
     });
 
     if (!result.ok) {

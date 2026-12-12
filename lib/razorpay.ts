@@ -60,11 +60,9 @@ async function razorpayFetch(path: string, init?: RequestInit): Promise<any> {
 }
 
 /**
- * Create an order for a milestone deposit. `capture: "automatic"` captures
- * the payment the moment Checkout succeeds, so `payment.captured` (webhook /
- * verify route) can flip the milestone to funded_in_escrow. `notes` carries
- * the milestone id so every later step can resolve the order server-side
- * without trusting the client.
+ * Create an order for a milestone deposit. Capture is controlled by the
+ * Razorpay account settings or performed through the capture endpoint.
+ * `notes` carries the milestone id so later steps resolve it server-side.
  */
 export async function createRazorpayOrder(input: {
   amountPaise: number;
@@ -78,7 +76,6 @@ export async function createRazorpayOrder(input: {
       currency: "INR",
       receipt: input.receipt,
       notes: input.notes,
-      capture: "automatic",
     }),
   });
 }
