@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { markMilestoneFunded } from "@/lib/escrow";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   SERVICE_ROLE_NOT_CONFIGURED_ERROR,
   isServiceRoleConfigured,
   isSupabaseConfigured,
   NOT_CONFIGURED_ERROR,
 } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
 import {
   RAZORPAY_NOT_CONFIGURED_ERROR,
   RazorpayError,
@@ -46,6 +48,38 @@ export async function POST(request: Request) {
     );
   }
 
+  const authClient = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await authClient.auth.getUser();
+  if (authError) {
+    return NextResponse.json(
+      { error: "Could not verify your sign-in." },
+      { status: 401 }
+    );
+  }
+  if (!user) {
+    return NextResponse.json(
+      { error: "Sign in with the client account that created this order." },
+      { status: 401 }
+    );
+  }
+  const { data: profile, error: profileError } = await authClient
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) {
+    return NextResponse.json({ error: profileError.message }, { status: 500 });
+  }
+  if (profile?.role !== "client") {
+    return NextResponse.json(
+      { error: "Only a client account can confirm milestone funding." },
+      { status: 403 }
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderId === "string" ? body.orderId : "";
   const paymentId = typeof body?.paymentId === "string" ? body.paymentId : "";
@@ -82,6 +116,34 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Order does not match this INR milestone payment." },
         { status: 400 }
+      );
+    }
+    if (order.notes?.client_id !== user.id) {
+      return NextResponse.json(
+        { error: "This payment order belongs to a different client account." },
+        { status: 403 }
+      );
+    }
+    const projectId = order.notes?.project_id as string | undefined;
+    if (!projectId) {
+      return NextResponse.json(
+        { error: "Order has no project attached." },
+        { status: 400 }
+      );
+    }
+    const adminClient = createAdminClient();
+    const { data: project, error: projectError } = await adminClient
+      .from("projects")
+      .select("client_id")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (projectError) {
+      return NextResponse.json({ error: projectError.message }, { status: 500 });
+    }
+    if (project?.client_id !== user.id) {
+      return NextResponse.json(
+        { error: "This project is not assigned to your client account." },
+        { status: 403 }
       );
     }
     const milestoneId = order?.notes?.milestone_id as string | undefined;
@@ -138,8 +200,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hand the payment id back so the (possibly anonymous) payer gets an
-    // immediate receipt — it also stays visible on the contract page.
+    // Hand back the payment IDs for the client dashboard confirmation.
     return NextResponse.json({
       ok: true,
       status: result.status,

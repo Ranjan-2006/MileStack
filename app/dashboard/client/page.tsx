@@ -40,9 +40,19 @@ function isUserRole(value: string | undefined): value is UserRole {
 export default async function ClientDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ requestedRole?: string; inviteError?: string; intent?: string }>;
+  searchParams: Promise<{
+    requestedRole?: string;
+    inviteError?: string;
+    intent?: string;
+    fundedProject?: string;
+  }>;
 }) {
-  const { requestedRole: requested, inviteError, intent } = await searchParams;
+  const {
+    requestedRole: requested,
+    inviteError,
+    intent,
+    fundedProject: fundedProjectId,
+  } = await searchParams;
   const isCreatingProject = intent === "create";
 
   if (!isSupabaseConfigured()) {
@@ -141,6 +151,22 @@ export default async function ClientDashboardPage({
           <AlertDescription>{inviteError}</AlertDescription>
         </Alert>
       )}
+
+      {fundedProjectId &&
+        overview.projects.some((project) => project.id === fundedProjectId) && (
+          <Alert variant="accent">
+            <AlertTitle>Milestone funding confirmed</AlertTitle>
+            <AlertDescription>
+              The project is now in your Client dashboard.{" "}
+              <Link
+                href={`/contract/${fundedProjectId}`}
+                className="font-medium text-primary underline-offset-2 hover:underline"
+              >
+                View its contract
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
 
       {readyForReview.length > 0 && (
         <ReadyForReviewBanner milestones={readyForReview} />

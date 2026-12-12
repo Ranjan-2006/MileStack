@@ -65,7 +65,7 @@ function loadCheckoutSdk(): Promise<void> {
 
 type Phase = "idle" | "ordering" | "verifying" | "funded";
 
-/** The payer's anonymous receipt — payment id + order id from /verify. */
+/** Payment IDs returned by the server after verification. */
 interface PaymentReceipt {
   paymentId: string;
   orderId: string;
@@ -77,12 +77,14 @@ export function FundButton({
   milestoneTitle,
   amount,
   razorpayTestMode,
+  requiresLogin = false,
 }: {
   projectId: string;
   milestoneId: string;
   milestoneTitle: string;
   amount: number;
   razorpayTestMode: boolean;
+  requiresLogin?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -94,6 +96,13 @@ export function FundButton({
   const busy = phase === "ordering" || phase === "verifying" || isPending;
 
   async function startCheckout() {
+    if (requiresLogin) {
+      router.push(
+        `/auth/login?role=client&next=${encodeURIComponent(`/contract/${projectId}`)}`
+      );
+      return;
+    }
+
     setError(null);
     setNote(null);
     setPhase("ordering");
@@ -167,7 +176,9 @@ export function FundButton({
                   : null
               );
               setPhase("funded");
-              router.refresh(); // re-render: badge flips to "Funds in escrow"
+              router.push(
+                `/dashboard/client?fundedProject=${encodeURIComponent(projectId)}`
+              );
             } catch (err) {
               setPhase("idle");
               setError(
@@ -218,8 +229,7 @@ export function FundButton({
             <code className="rounded bg-accent/10 px-1 font-mono">
               {receipt.orderId}
             </code>
-            . No account needed — this contract link always shows the payment
-            status.
+            . The contract link keeps the payment status visible.
           </p>
         )}
       </div>
@@ -267,7 +277,12 @@ export function FundButton({
       {note && !error && (
         <p className="text-sm text-muted-foreground">{note}</p>
       )}
-      {!error && !note && (
+      {requiresLogin && !error && (
+        <p className="text-xs text-muted-foreground">
+          You&apos;ll be asked to log in as a Client before checkout.
+        </p>
+      )}
+      {!requiresLogin && !error && !note && (
         <p className="text-xs text-muted-foreground">
           Paid via Razorpay · no platform fee — the deposit is the full
           milestone amount, held in escrow until it is verified or

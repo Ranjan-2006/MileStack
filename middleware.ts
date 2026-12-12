@@ -7,9 +7,10 @@ const AUTH_ROUTES = ["/auth/login", "/auth/signup"];
 /**
  * 1. Refreshes the Supabase auth session cookies on every request so Server
  *    Actions and Route Handlers always have a valid session under RLS.
- * 2. Protects /dashboard/* and /projects/* (the contract generator) —
+ * 2. Protects /dashboard/* and /projects/new (the contract generator) —
  *    unauthenticated users are redirected to login, and authenticated users
- *    are bounced off the auth pages to their dashboard. /contract/* is public.
+ *    are bounced off the auth pages to their dashboard. Shared contracts and
+ *    their legacy /projects/[id] aliases are public.
  */
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -44,12 +45,16 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname, search } = request.nextUrl;
-  // /contract/* stays public (clients fund without an account).
+  // Shared contracts stay public; only the project-creation route is private.
+  const normalizedPathname = pathname.replace(/\/+$/, "") || "/";
+  const isLegacyContractAlias =
+    /^\/projects\/[^/]+$/.test(normalizedPathname) &&
+    normalizedPathname !== "/projects/new";
   // /admin/* is operator-only — the layout re-checks the ADMIN_EMAILS
   // allowlist server-side; this redirect just keeps anon traffic out early.
   const isProtected =
     pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/projects") ||
+    (pathname.startsWith("/projects") && !isLegacyContractAlias) ||
     pathname.startsWith("/admin");
   const isAuthRoute = AUTH_ROUTES.some((r) => pathname.startsWith(r));
 

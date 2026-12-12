@@ -1,9 +1,13 @@
 import { CheckCircle2, ExternalLink, FileSignature, Lock, ShieldCheck, Wallet, Zap } from "lucide-react";
 
+import { signOut } from "@/app/actions/auth";
+import { RoleMismatchNotice } from "@/components/auth/role-mismatch-notice";
 import { CopyLinkButton } from "@/components/contract/copy-link-button";
 import { FundButton } from "@/components/contract/fund-button";
 import { MilestoneStatusBadge, ProjectStatusBadge } from "@/components/status-badges";
-import type { Milestone, Project, VerificationType } from "@/lib/types";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import type { Milestone, Project, UserRole, VerificationType } from "@/lib/types";
 import { formatINR } from "@/lib/utils";
 
 /**
@@ -23,7 +27,7 @@ const VERIFICATION_LABEL: Record<VerificationType, string> = {
 
 /**
  * Latest escrow transaction for a milestone — shown on the shared contract
- * as the anonymous payer's receipt (no account required to find it again).
+ * as a receipt that remains available from the shared contract link.
  */
 export interface MilestonePaymentReceipt {
   paymentId: string | null;
@@ -31,6 +35,100 @@ export interface MilestonePaymentReceipt {
   amount: number;
   status: "locked" | "released" | "refunded";
   paidAt: string;
+}
+
+export type FundingAccess =
+  | { kind: "login" }
+  | { kind: "ready" }
+  | { kind: "role-mismatch"; role: UserRole }
+  | { kind: "role-unset" }
+  | { kind: "role-error"; message: string }
+  | { kind: "email-required" }
+  | { kind: "assigned-to-another-client"; clientEmail: string | null }
+  | {
+      kind: "invite-email-mismatch";
+      invitedEmail: string;
+      accountEmail: string;
+    };
+
+function FundingAccessNotice({
+  access,
+}: {
+  access: Exclude<FundingAccess, { kind: "ready" | "login" }>;
+}) {
+  if (access.kind === "role-mismatch") {
+    return <RoleMismatchNotice actualRole={access.role} requestedRole="client" />;
+  }
+  if (access.kind === "role-error") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Could not check your account role</AlertTitle>
+        <AlertDescription>{access.message}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (access.kind === "role-unset") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Your account role is not set</AlertTitle>
+        <AlertDescription>
+          We could not confirm that this is a Client account. Contact support
+          before funding.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (access.kind === "email-required") {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>An account email is required</AlertTitle>
+        <AlertDescription>
+          Add an email address to your Client account before funding this
+          project.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (access.kind === "assigned-to-another-client") {
+    return (
+      <Alert variant="accent">
+        <AlertTitle>This project belongs to another client account</AlertTitle>
+        <AlertDescription className="mt-2 flex flex-col items-start gap-3">
+          <span>
+            {access.clientEmail
+              ? `It is assigned to ${access.clientEmail}.`
+              : "It is already assigned to a different client."}{" "}
+            Sign out and reopen this contract with the assigned Client account.
+          </span>
+          <form action={signOut}>
+            <Button type="submit" size="sm" variant="outline">
+              Sign out to switch accounts
+            </Button>
+          </form>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (access.kind === "invite-email-mismatch") {
+    return (
+      <Alert variant="accent">
+        <AlertTitle>This invitation is for another email address</AlertTitle>
+        <AlertDescription className="mt-2 flex flex-col items-start gap-3">
+          <span>
+            The invitation was sent to {access.invitedEmail}, but you are signed
+            in as {access.accountEmail || "an account without an email address"}.
+          </span>
+          <form action={signOut}>
+            <Button type="submit" size="sm" variant="outline">
+              Sign out to switch accounts
+            </Button>
+          </form>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return null;
 }
 
 function formatDate(value: string | null) {
@@ -47,8 +145,8 @@ function formatDate(value: string | null) {
 /**
  * The milestone's verification detail: which gate releases the money (PR
  * merge, Figma check, or client sign-off), its current waiting-state, and a
- * link to the evidence — visible to the anonymous payer on the shared
- * contract page, not just signed-in dashboards.
+ * link to the evidence — visible on the shared contract page, not just
+ * signed-in dashboards.
  */
 function MilestoneVerificationNote({ milestone }: { milestone: Milestone }) {
   const prUrl =
@@ -142,12 +240,14 @@ export function ContractView({
   freelancer,
   client,
   escrowByMilestone = {},
+  fundingAccess = { kind: "login" },
   razorpayTestMode = false,
 }: {
   project: Project;
   freelancer: { full_name: string | null; email: string } | null;
   client: { full_name: string | null; email: string } | null;
   escrowByMilestone?: Record<string, MilestonePaymentReceipt>;
+  fundingAccess?: FundingAccess;
   razorpayTestMode?: boolean;
 }) {
   const milestones = ((project.milestones ?? []) as Milestone[])
@@ -242,6 +342,13 @@ export function ContractView({
           {/* Milestones + funding CTAs */}
           <section className="px-6 py-6 sm:px-8">
             <h2 className="text-lg font-semibold">Milestones</h2>
+            {milestones.some((milestone) => milestone.status === "pending_deposit") &&
+              fundingAccess.kind !== "ready" &&
+              fundingAccess.kind !== "login" && (
+                <div className="mt-4">
+                  <FundingAccessNotice access={fundingAccess} />
+                </div>
+              )}
             <ul className="mt-4 space-y-4">
               {milestones.map((m, i) => {
                 const deadline =
@@ -303,7 +410,9 @@ export function ContractView({
                       </div>
                     </div>
 
-                    {m.status === "pending_deposit" && (
+                    {m.status === "pending_deposit" &&
+                      (fundingAccess.kind === "ready" ||
+                        fundingAccess.kind === "login") && (
                       <div className="mt-4 border-t border-dashed border-border pt-4">
                         <FundButton
                           projectId={project.id}
@@ -311,6 +420,7 @@ export function ContractView({
                           milestoneTitle={m.title}
                           amount={Number(m.amount)}
                           razorpayTestMode={razorpayTestMode}
+                          requiresLogin={fundingAccess.kind === "login"}
                         />
                       </div>
                     )}

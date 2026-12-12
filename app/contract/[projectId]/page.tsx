@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import {
   ContractView,
+  type FundingAccess,
   type MilestonePaymentReceipt,
 } from "@/components/contract/contract-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -12,7 +13,8 @@ import {
   isServiceRoleConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase/env";
-import type { Project } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import type { Project, UserRole } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +26,8 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * /contract/[projectId] — the public shared client agreement. The payer is
- * typically anonymous (no account yet), so the read runs with the service
- * role server-side; the page exposes only contract content, never data of
- * other projects. All payment state changes still go through the signed
- * Razorpay routes.
+ * /contract/[projectId] — shared contract details are public, but funding
+ * controls are shown only to the client account eligible to pay.
  */
 export default async function ContractPage({
   params,
@@ -86,6 +85,68 @@ export default async function ContractPage({
     milestones: Project["milestones"];
   };
 
+  const authClient = await createClient();
+  const authResult = await authClient.auth.getUser();
+  if (
+    authResult.error &&
+    authResult.error.name !== "AuthSessionMissingError"
+  ) {
+    return (
+      <main className="container py-14">
+        <Alert variant="destructive" className="max-w-2xl">
+          <AlertTitle>Could not verify your account</AlertTitle>
+          <AlertDescription>{authResult.error.message}</AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+  const user = authResult.data.user;
+
+  let fundingAccess: FundingAccess = { kind: "login" };
+  if (user) {
+    const { data: profile, error: profileError } = await authClient
+      .from("users")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      fundingAccess = { kind: "role-error", message: profileError.message };
+    } else {
+      const profileRole = profile?.role;
+      const role: UserRole | null =
+        profileRole === "client" || profileRole === "freelancer"
+          ? profileRole
+          : null;
+
+      if (!role) {
+        fundingAccess = { kind: "role-unset" };
+      } else if (role !== "client") {
+        fundingAccess = { kind: "role-mismatch", role };
+      } else if (project.client_id && project.client_id !== user.id) {
+        fundingAccess = {
+          kind: "assigned-to-another-client",
+          clientEmail: project.client_email,
+        };
+      } else if (
+        !project.client_id &&
+        project.client_email &&
+        project.client_email.trim().toLowerCase() !==
+          (user.email ?? "").trim().toLowerCase()
+      ) {
+        fundingAccess = {
+          kind: "invite-email-mismatch",
+          invitedEmail: project.client_email,
+          accountEmail: user.email ?? "",
+        };
+      } else if (!user.email) {
+        fundingAccess = { kind: "email-required" };
+      } else {
+        fundingAccess = { kind: "ready" };
+      }
+    }
+  }
+
   const [freelancerResult, clientResult] = await Promise.all([
     supabase
       .from("users")
@@ -101,9 +162,7 @@ export default async function ContractPage({
       : Promise.resolve({ data: null, error: null }),
   ]);
 
-  // Anonymous payer receipt: the (possibly account-less) client's payment
-  // stays verifiable on this link forever — latest escrow transaction per
-  // milestone, service-role read.
+  // Keep the latest escrow receipt available from the shared contract link.
   const milestoneIds = (project.milestones ?? [])
     .map((m) => m?.id)
     .filter((id): id is string => Boolean(id));
@@ -149,6 +208,7 @@ export default async function ContractPage({
           : null
       }
       escrowByMilestone={escrowByMilestone}
+      fundingAccess={fundingAccess}
       razorpayTestMode={(process.env.RAZORPAY_KEY_ID ?? "").startsWith("rzp_test_")}
     />
   );

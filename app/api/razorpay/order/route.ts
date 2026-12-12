@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import {
   SERVICE_ROLE_NOT_CONFIGURED_ERROR,
   isServiceRoleConfigured,
@@ -24,15 +25,7 @@ function razorpayKeyId() {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * POST /api/razorpay/order — creates a Razorpay order for one pending
- * milestone on the public contract page. The payer (the client) is typically
- * anonymous, so the milestone lookup runs with the service role; the only
- * trust boundary is the milestone's own DB amount, which is what gets
- * charged — the client never supplies a price.
- *
- * Body: { milestoneId: string, projectId: string }
- */
+/** Creates an order for a pending milestone after authenticating its client. */
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ error: NOT_CONFIGURED_ERROR }, { status: 503 });
@@ -47,6 +40,46 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: RAZORPAY_NOT_CONFIGURED_ERROR },
       { status: 503 }
+    );
+  }
+
+  const authClient = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await authClient.auth.getUser();
+  if (authError) {
+    return NextResponse.json(
+      { error: "Could not verify your sign-in." },
+      { status: 401 }
+    );
+  }
+  if (!user) {
+    return NextResponse.json(
+      { error: "Sign in with a client account before funding a milestone." },
+      { status: 401 }
+    );
+  }
+
+  const { data: profile, error: profileError } = await authClient
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) {
+    return NextResponse.json({ error: profileError.message }, { status: 500 });
+  }
+  if (profile?.role !== "client") {
+    return NextResponse.json(
+      { error: "Only a client account can fund project milestones." },
+      { status: 403 }
+    );
+  }
+  const payerEmail = user.email?.trim().toLowerCase();
+  if (!payerEmail) {
+    return NextResponse.json(
+      { error: "An email address is required to fund this project." },
+      { status: 403 }
     );
   }
 
@@ -95,6 +128,34 @@ export async function POST(request: Request) {
     );
   }
 
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("id, client_id, client_email")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (projectError) {
+    return NextResponse.json({ error: projectError.message }, { status: 500 });
+  }
+  if (!project) {
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  }
+  if (project.client_id && project.client_id !== user.id) {
+    return NextResponse.json(
+      { error: "This project is assigned to a different client account." },
+      { status: 403 }
+    );
+  }
+  if (
+    !project.client_id &&
+    project.client_email?.trim() &&
+    project.client_email.trim().toLowerCase() !== payerEmail
+  ) {
+    return NextResponse.json(
+      { error: "This project invitation belongs to a different client email." },
+      { status: 403 }
+    );
+  }
+
   try {
     const order = await createRazorpayOrder({
       amountPaise,
@@ -104,8 +165,42 @@ export async function POST(request: Request) {
         milestone_id: milestone.id,
         project_id: milestone.project_id,
         milestone_title: milestone.title.slice(0, 200),
+        client_id: user.id,
       },
     });
+
+    if (!project.client_id) {
+      const { data: claimedProject, error: claimError } = await supabase
+        .from("projects")
+        .update({
+          client_id: user.id,
+          client_email: project.client_email?.trim() || payerEmail,
+        })
+        .eq("id", project.id)
+        .is("client_id", null)
+        .select("client_id")
+        .maybeSingle();
+
+      if (claimError) {
+        return NextResponse.json({ error: claimError.message }, { status: 500 });
+      }
+      if (!claimedProject) {
+        const { data: currentProject, error: reloadError } = await supabase
+          .from("projects")
+          .select("client_id")
+          .eq("id", project.id)
+          .maybeSingle();
+        if (reloadError) {
+          return NextResponse.json({ error: reloadError.message }, { status: 500 });
+        }
+        if (currentProject?.client_id !== user.id) {
+          return NextResponse.json(
+            { error: "Another client has already started funding this project." },
+            { status: 409 }
+          );
+        }
+      }
+    }
 
     const keyId = razorpayKeyId();
     return NextResponse.json({
