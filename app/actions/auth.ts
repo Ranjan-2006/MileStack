@@ -90,14 +90,12 @@ export async function signUpWithEmail(
   };
 }
 
-type OAuthProvider = "github" | "google";
-
 /**
- * Shared OAuth entry point (GitHub, Google). Carries `next` and the signup
- * `role` picker through the redirect so OAuth signups don't all land as
+ * OAuth entry point (Google only). Carries `next` and the signup `role`
+ * picker through the redirect so OAuth signups don't all land as
  * "freelancer" — the callback applies the role after the exchange.
  */
-async function startOAuth(provider: OAuthProvider, formData?: FormData): Promise<void> {
+async function startOAuth(formData?: FormData): Promise<void> {
   if (!isSupabaseConfigured()) {
     redirect(`/auth/login?error=${encodeURIComponent(NOT_CONFIGURED_ERROR)}`);
   }
@@ -114,23 +112,19 @@ async function startOAuth(provider: OAuthProvider, formData?: FormData): Promise
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
-    provider,
+    provider: "google",
     options: { redirectTo: callback.toString() },
   });
   if (error || !data.url) {
     redirect(
-      `/auth/login?error=${encodeURIComponent(error?.message ?? `${provider} sign-in failed`)}`
+      `/auth/login?error=${encodeURIComponent(error?.message ?? "Google sign-in failed")}`
     );
   }
   redirect(data.url);
 }
 
-export async function signInWithGitHub(formData?: FormData): Promise<void> {
-  await startOAuth("github", formData);
-}
-
 export async function signInWithGoogle(formData?: FormData): Promise<void> {
-  await startOAuth("google", formData);
+  await startOAuth(formData);
 }
 
 export async function signOut(): Promise<void> {

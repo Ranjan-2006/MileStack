@@ -3,9 +3,8 @@
 import { useActionState, Suspense } from "react";
 import { useFormStatus } from "react-dom";
 import { useSearchParams } from "next/navigation";
-import { Github } from "lucide-react";
 
-import { loginWithEmail, signInWithGitHub, signInWithGoogle } from "@/app/actions/auth";
+import { loginWithEmail, signInWithGoogle } from "@/app/actions/auth";
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -73,20 +72,12 @@ function LoginFormInner() {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <form action={signInWithGoogle}>
-          <input type="hidden" name="next" value={next} />
-          <OAuthSubmitButton>
-            <GoogleIcon className="h-4 w-4" /> Continue with Google
-          </OAuthSubmitButton>
-        </form>
-        <form action={signInWithGitHub}>
-          <input type="hidden" name="next" value={next} />
-          <OAuthSubmitButton>
-            <Github aria-hidden /> Continue with GitHub
-          </OAuthSubmitButton>
-        </form>
-      </div>
+      <form action={signInWithGoogle}>
+        <input type="hidden" name="next" value={next} />
+        <OAuthSubmitButton>
+          <GoogleIcon className="h-4 w-4" /> Continue with Google
+        </OAuthSubmitButton>
+      </form>
     </div>
   );
 }

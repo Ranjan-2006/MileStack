@@ -23,7 +23,7 @@ export default async function DashboardLayout({
           <AlertDescription>
             Copy <code className="font-mono">.env.example</code> to{" "}
             <code className="font-mono">.env.local</code>, fill in the URL and
-            keys, enable the Email + GitHub auth providers, then run{" "}
+            keys, enable the Email and Google auth providers, then run{" "}
             <code className="font-mono">supabase/migrations/00001_initial_schema.sql</code>.
             Auth pages remain browsable without credentials; dashboards unlock
             once Supabase is configured.

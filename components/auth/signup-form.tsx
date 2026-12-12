@@ -3,9 +3,8 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import { Github } from "lucide-react";
 
-import { signUpWithEmail, signInWithGitHub, signInWithGoogle } from "@/app/actions/auth";
+import { signUpWithEmail, signInWithGoogle } from "@/app/actions/auth";
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,8 +31,8 @@ export function SignupForm({ next = "" }: { next?: string }) {
     error: null,
     message: null,
   });
-  // Shared with the OAuth forms — the role picker lives in the email form,
-  // so the chosen role must ride along explicitly for Google/GitHub signups.
+  // Shared with the Google form — the role picker lives in the email form,
+  // so the chosen role must ride along explicitly for Google signups.
   const [role, setRole] = useState<(typeof ROLES)[number]["value"]>("freelancer");
 
   return (
@@ -117,22 +116,13 @@ export function SignupForm({ next = "" }: { next?: string }) {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <form action={signInWithGoogle}>
-          <input type="hidden" name="next" value={next} />
-          <input type="hidden" name="role" value={role} />
-          <OAuthSubmitButton>
-            <GoogleIcon className="h-4 w-4" /> Sign up with Google
-          </OAuthSubmitButton>
-        </form>
-        <form action={signInWithGitHub}>
-          <input type="hidden" name="next" value={next} />
-          <input type="hidden" name="role" value={role} />
-          <OAuthSubmitButton>
-            <Github aria-hidden /> Sign up with GitHub
-          </OAuthSubmitButton>
-        </form>
-      </div>
+      <form action={signInWithGoogle}>
+        <input type="hidden" name="next" value={next} />
+        <input type="hidden" name="role" value={role} />
+        <OAuthSubmitButton>
+          <GoogleIcon className="h-4 w-4" /> Sign up with Google
+        </OAuthSubmitButton>
+      </form>
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
