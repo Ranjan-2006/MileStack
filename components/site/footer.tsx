@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 export function Footer() {
@@ -5,8 +6,18 @@ export function Footer() {
     <footer className="border-t border-[#f6ebd9]/15 bg-[#451b2b] text-[#f6ebd9]">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
-          <Link href="/" className="font-serif text-xl font-bold tracking-tight">
-            MileStack.dev
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 font-serif text-xl font-bold tracking-tight"
+          >
+            <Image
+              src="/logo-mark.png"
+              alt=""
+              width={40}
+              height={40}
+              className="h-10 w-10 rounded-xl object-cover ring-1 ring-[#f6ebd9]/20"
+            />
+            <span>MileStack.dev</span>
           </Link>
           <p className="mt-3 max-w-sm text-sm leading-6 text-[#f6ebd9]/75">
             Milestone-based project escrow: clients commit funds, freelancers deliver

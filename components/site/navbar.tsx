@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import { signOut } from "@/app/actions/auth";
@@ -16,8 +17,19 @@ export async function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-[#451b2b]/10 bg-[#f6ebd9]/90 backdrop-blur">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8" aria-label="Main navigation">
-        <Link href="/" className="font-serif text-xl font-bold tracking-tight text-[#451b2b]">
-          MileStack.dev
+        <Link
+          href="/"
+          className="flex items-center gap-2 font-serif text-xl font-bold tracking-tight text-[#451b2b]"
+        >
+          <Image
+            src="/logo-mark.png"
+            alt=""
+            width={40}
+            height={40}
+            priority
+            className="h-10 w-10 rounded-xl object-cover ring-1 ring-[#451b2b]/10"
+          />
+          <span>MileStack.dev</span>
         </Link>
 
         <div className="flex items-center gap-3 sm:gap-6">
