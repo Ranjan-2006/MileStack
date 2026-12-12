@@ -140,11 +140,13 @@ const TERMS = [
 export function ContractView({
   project,
   freelancer,
+  client,
   escrowByMilestone = {},
   razorpayTestMode = false,
 }: {
   project: Project;
   freelancer: { full_name: string | null; email: string } | null;
+  client: { full_name: string | null; email: string } | null;
   escrowByMilestone?: Record<string, MilestonePaymentReceipt>;
   razorpayTestMode?: boolean;
 }) {
@@ -200,7 +202,7 @@ export function ContractView({
                 Client
               </p>
               <p className="mt-1 truncate font-medium">
-                {project.client_email || (
+                {client?.full_name || client?.email || project.client_email || (
                   <span className="text-muted-foreground">
                     Invited via this link
                   </span>

@@ -1,10 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 
-import { ROLE_COOKIE } from "@/lib/spec/session";
 import {
   acceptSplit,
   addDisputeMessage,
@@ -17,7 +14,6 @@ import {
   projectIdOfMilestone,
   raiseDispute,
   requestChanges,
-  resetDemoData as resetStore,
   suggestSplit,
   syncVerification,
   SpecError,
@@ -309,25 +305,4 @@ export async function acceptSplitAction(
   } catch (error) {
     return fail(error);
   }
-}
-
-export async function setDemoRoleAction(formData: FormData): Promise<void> {
-  const role = formData.get("role") === "freelancer" ? "freelancer" : "client";
-  (await cookies()).set(ROLE_COOKIE, role, {
-    path: "/",
-    sameSite: "lax",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  revalidatePath("/", "layout");
-}
-
-export async function resetDemoDataAction(): Promise<void> {
-  resetStore();
-  (await cookies()).set(ROLE_COOKIE, "client", {
-    path: "/",
-    sameSite: "lax",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  revalidatePath("/", "layout");
-  redirect("/projects/proj_atlas");
 }

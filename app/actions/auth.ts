@@ -1,17 +1,37 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { NOT_CONFIGURED_ERROR, isSupabaseConfigured } from "@/lib/supabase/env";
+import type { UserRole } from "@/lib/types";
 
 export interface AuthState {
   error: string | null;
   message: string | null;
+  roleMismatch?: {
+    actualRole: UserRole;
+    requestedRole: UserRole;
+  } | null;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isUserRole(value: unknown): value is UserRole {
+  return value === "client" || value === "freelancer";
+}
+
+function roleFromDestination(destination: string): UserRole | null {
+  const path = destination.split(/[?#]/, 1)[0];
+  if (path === "/dashboard/client" || path.startsWith("/dashboard/client/")) {
+    return "client";
+  }
+  if (path === "/dashboard/freelancer" || path.startsWith("/dashboard/freelancer/")) {
+    return "freelancer";
+  }
+  return null;
+}
 
 async function origin() {
   const h = await headers();
@@ -20,10 +40,31 @@ async function origin() {
   return `${proto}://${host}`;
 }
 
-/** Where to send a user after auth, based on their profile role. */
-async function dashboardForRole(role: string | undefined, next?: string) {
-  if (next && next.startsWith("/") && !next.startsWith("//")) return next;
+/** Keep role-specific return paths from routing an account into the other dashboard. */
+function destinationForRole(role: UserRole, next?: string) {
+  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "";
+  const nextRole = safeNext ? roleFromDestination(safeNext) : null;
+  if (safeNext && (!nextRole || nextRole === role)) return safeNext;
   return role === "client" ? "/dashboard/client" : "/dashboard/freelancer";
+}
+
+async function getAccountRole(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  metadataRole: unknown
+): Promise<{ role: UserRole | null; error: string | null }> {
+  const { data: profile, error } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) return { role: null, error: "Could not load your account role. Please try again." };
+  if (isUserRole(profile?.role)) return { role: profile.role, error: null };
+  return {
+    role: isUserRole(metadataRole) ? metadataRole : null,
+    error: null,
+  };
 }
 
 export async function loginWithEmail(
@@ -35,16 +76,29 @@ export async function loginWithEmail(
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const next = String(formData.get("next") ?? "");
+  const requestedRole = String(formData.get("role") ?? "");
 
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", message: null };
   if (password.length < 8) return { error: "Password must be at least 8 characters.", message: null };
+  if (!isUserRole(requestedRole)) return { error: "Choose Client or Freelancer to continue.", message: null };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: error.message, message: null };
 
-  const role = data.user?.user_metadata?.role as string | undefined;
-  redirect(await dashboardForRole(role, next));
+  if (!data.user) return { error: "Could not load the signed-in account.", message: null };
+  const account = await getAccountRole(supabase, data.user.id, data.user.user_metadata?.role);
+  if (account.error) return { error: account.error, message: null };
+  if (!account.role) return { error: "Your account role is not set. Contact support for help.", message: null };
+  if (account.role !== requestedRole) {
+    return {
+      error: null,
+      message: null,
+      roleMismatch: { actualRole: account.role, requestedRole },
+    };
+  }
+
+  redirect(destinationForRole(account.role, next));
 }
 
 export async function signUpWithEmail(
@@ -56,13 +110,14 @@ export async function signUpWithEmail(
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const fullName = String(formData.get("fullName") ?? "").trim();
-  const role = String(formData.get("role") ?? "freelancer");
+  const role = String(formData.get("role") ?? "");
   const githubUsername = String(formData.get("githubUsername") ?? "").trim();
   const next = String(formData.get("next") ?? "");
 
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address.", message: null };
   if (password.length < 8) return { error: "Password must be at least 8 characters.", message: null };
   if (!fullName) return { error: "Enter your full name.", message: null };
+  if (!isUserRole(role)) return { error: "Choose Client or Freelancer to continue.", message: null };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -70,18 +125,18 @@ export async function signUpWithEmail(
     password,
     options: {
       data: {
-        role: role === "client" ? "client" : "freelancer",
+        role,
         full_name: fullName,
         github_username: githubUsername || undefined,
       },
-      emailRedirectTo: `${await origin()}/auth/callback?next=${encodeURIComponent(next || "/dashboard")}`,
+      emailRedirectTo: `${await origin()}/auth/callback?role=${role}&intent=signup&next=${encodeURIComponent(next || "/dashboard")}`,
     },
   });
   if (error) return { error: error.message, message: null };
 
   // If email confirmation is off, a session comes back immediately.
   if (data.session) {
-    redirect(await dashboardForRole(data.user?.user_metadata?.role, next));
+    redirect(destinationForRole(role, next));
   }
 
   return {
@@ -91,9 +146,8 @@ export async function signUpWithEmail(
 }
 
 /**
- * OAuth entry point (Google only). Carries `next` and the signup `role`
- * picker through the redirect so OAuth signups don't all land as
- * "freelancer" — the callback applies the role after the exchange.
+ * OAuth entry point (Google only). The callback checks the existing profile
+ * role before applying a role selected for a new account.
  */
 async function startOAuth(formData?: FormData): Promise<void> {
   if (!isSupabaseConfigured()) {
@@ -103,11 +157,24 @@ async function startOAuth(formData?: FormData): Promise<void> {
   const next = String(formData?.get("next") ?? "");
   const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   const role = String(formData?.get("role") ?? "");
+  const intent = String(formData?.get("intent") ?? "login");
 
   const callback = new URL("/auth/callback", await origin());
   callback.searchParams.set("next", safeNext);
-  if (role === "client" || role === "freelancer") {
+  callback.searchParams.set("intent", intent === "signup" ? "signup" : "login");
+  if (isUserRole(role)) {
     callback.searchParams.set("role", role);
+  }
+  const cookieStore = await cookies();
+  cookieStore.delete("milestack_oauth_signup");
+  if (intent === "signup" && isUserRole(role)) {
+    cookieStore.set("milestack_oauth_signup", `${role}:${Date.now()}`, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 10 * 60,
+    });
   }
 
   const supabase = await createClient();

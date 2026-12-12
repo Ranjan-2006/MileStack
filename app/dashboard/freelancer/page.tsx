@@ -1,12 +1,17 @@
-import { ProjectForm } from "@/components/dashboard/project-form";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { FileSignature, FolderOpen } from "lucide-react";
+
+import { RoleMismatchNotice } from "@/components/auth/role-mismatch-notice";
 import { MetricCard } from "@/components/dashboard/metric-card";
 import { ProjectCard } from "@/components/dashboard/project-card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
 import { getFreelancerOverview } from "@/lib/metrics";
-import { FileSignature, FolderOpen } from "lucide-react";
-import Link from "next/link";
+import type { UserRole } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -14,72 +19,134 @@ export const metadata = {
   title: "Freelancer Dashboard — MileStack",
 };
 
-export default async function FreelancerDashboardPage() {
-  const overview = isSupabaseConfigured()
-    ? await getFreelancerOverview()
-    : { projects: [], milestones: [], metrics: [] };
+function isUserRole(value: string | undefined): value is UserRole {
+  return value === "client" || value === "freelancer";
+}
 
+export default async function FreelancerDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ requestedRole?: string }>;
+}) {
+  const { requestedRole: requested } = await searchParams;
+
+  if (!isSupabaseConfigured()) {
+    return (
+      <main className="container py-10">
+        <Alert variant="accent">
+          <AlertTitle>Connect Supabase to view freelancer projects</AlertTitle>
+          <AlertDescription>
+            This dashboard shows projects from your Supabase account. No demo
+            projects are displayed.
+          </AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/auth/login?role=freelancer&next=%2Fdashboard%2Ffreelancer");
+
+  const { data: profile, error: profileError } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return (
+      <main className="container py-10">
+        <Alert variant="destructive">
+          <AlertTitle>Could not load your account role</AlertTitle>
+          <AlertDescription>{profileError.message}</AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+
+  const role: UserRole | null = isUserRole(profile?.role)
+    ? profile.role
+    : isUserRole(user.user_metadata?.role)
+      ? user.user_metadata.role
+      : null;
+
+  if (!role) {
+    return (
+      <main className="container py-10">
+        <Alert variant="destructive">
+          <AlertTitle>Your account role is not set</AlertTitle>
+          <AlertDescription>Contact support before accessing a role dashboard.</AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+  if (role !== "freelancer") {
+    return (
+      <main className="container max-w-3xl py-10">
+        <RoleMismatchNotice actualRole={role} requestedRole="freelancer" />
+      </main>
+    );
+  }
+  if (isUserRole(requested) && requested !== role) {
+    return (
+      <main className="container max-w-3xl py-10">
+        <RoleMismatchNotice actualRole={role} requestedRole={requested} />
+      </main>
+    );
+  }
+
+  const overview = await getFreelancerOverview();
   const isEmpty = overview.projects.length === 0;
 
   return (
     <main className="container space-y-8 py-8">
-      {/* Primary #6A2C4A page heading (base layer styles h1) */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Freelancer Dashboard</h1>
           <p className="mt-1 text-foreground/70">
-            Your escrow position across every project you deliver.
+            Your assigned and invited projects, submissions, and escrow milestones.
           </p>
         </div>
         <Button size="lg" variant="accent" asChild>
-          <Link href="/projects/new">
-            <FileSignature aria-hidden /> New project &amp; contract
+          <Link href="/projects/new?role=freelancer">
+            <FileSignature aria-hidden /> Create a project
           </Link>
         </Button>
       </div>
 
-      {/* Metric highlights — Accent #F3A766 */}
       <section
         aria-label="Escrow metrics"
         className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        {overview.metrics.map((m) => (
-          <MetricCard key={m.label} {...m} />
+        {overview.metrics.map((metric) => (
+          <MetricCard key={metric.label} {...metric} />
         ))}
       </section>
 
-      <section className="grid items-start gap-6 xl:grid-cols-[1fr_22rem]">
-        <div className="space-y-5">
-          <h2 className="text-xl font-semibold">Your projects</h2>
-          {isEmpty ? (
-            <Card className="border-dashed">
-              <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-                <FolderOpen className="h-9 w-9 text-muted-foreground" aria-hidden />
-                <p className="font-medium">No projects yet</p>
-                <p className="max-w-sm text-sm text-muted-foreground">
-                  Create your first escrow project, split it into milestones, and
-                  invite the client — funds lock the moment they deposit.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            overview.projects.map((project) => (
+      <section className="space-y-5">
+        <h2 className="text-xl font-semibold">Your projects</h2>
+        {isEmpty ? (
+          <Card className="border-dashed">
+            <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+              <FolderOpen className="h-9 w-9 text-muted-foreground" aria-hidden />
+              <p className="font-medium">No projects yet</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Create a milestone-based project and invite a client, or ask a
+                client to assign your registered account to their project.
+              </p>
+              <Button variant="accent" asChild>
+                <Link href="/projects/new?role=freelancer">Create a project</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            {overview.projects.map((project) => (
               <ProjectCard key={project.id} project={project} perspective="freelancer" />
-            ))
-          )}
-        </div>
-
-        <Card className="border-primary/15">
-          <CardHeader>
-            <CardTitle className="text-lg">New project</CardTitle>
-            <CardDescription>
-              Owned by you as a freelancer. RLS scopes every query to members.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ProjectForm />
-          </CardContent>
-        </Card>
+            ))}
+          </div>
+        )}
       </section>
     </main>
   );

@@ -1,192 +1,222 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Figma, GitPullRequest, Lock, ShieldCheck, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Figma,
+  GitPullRequest,
+  Lock,
+  ShieldCheck,
+} from "lucide-react";
 
 import { Footer } from "@/components/site/footer";
-import { MilestoneStatusBadge, ProjectStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { formatINR } from "@/lib/utils";
 
 const STEPS = [
-  { title: "Fund escrow", text: "Client pays via Razorpay. Money is locked, not sent." },
-  { title: "Deliver work", text: "Freelancer submits a GitHub PR, Figma file, or manual handoff." },
-  { title: "Review", text: "Client verifies the milestone — or a dispute freezes everything." },
-  { title: "Auto-release", text: "Approved (or unchallenged after the deadline) work is paid out to UPI." },
+  {
+    number: "01",
+    title: "Commit & post",
+    text: "The client creates a project, defines milestones, and funds the work through Razorpay escrow.",
+  },
+  {
+    number: "02",
+    title: "Work & verify",
+    text: "The freelancer delivers each milestone and submits work for review, such as a pull request or design file.",
+  },
+  {
+    number: "03",
+    title: "Approve & release",
+    text: "The client reviews the submission. Approved milestone funds are released through the configured payment flow.",
+  },
 ];
 
 const FEATURES = [
   {
     icon: GitPullRequest,
-    title: "GitHub PR verification",
-    text: "Milestones tie to a specific pull request, so release logic can be fully automatic.",
-  },
-  {
-    icon: Figma,
-    title: "Figma approval gates",
-    text: "Design milestones release when the named Figma file is approved by the client.",
+    title: "Work you can verify",
+    text: "Attach a pull request, Figma deliverable, or manual handoff to a milestone submission.",
   },
   {
     icon: ShieldCheck,
-    title: "Dispute protection",
-    text: "Either side can freeze a milestone. Funds stay locked until the dispute is resolved.",
+    title: "Clear milestone status",
+    text: "Clients and freelancers can follow the same project and see what needs review.",
   },
-];
-
-const SAMPLE_MILESTONES = [
-  { title: "Wireframes & low-fi layout", amount: 15000, status: "released" as const },
-  { title: "High-fidelity Figma design", amount: 25000, status: "funded_in_escrow" as const },
-  { title: "Next.js build & PR merge", amount: 40000, status: "ready_for_review" as const },
-  { title: "Launch & handover docs", amount: 20000, status: "pending_deposit" as const },
+  {
+    icon: Lock,
+    title: "A clear payment flow",
+    text: "Razorpay handles payment processing while Supabase powers accounts and project data.",
+  },
 ];
 
 export default function HomePage() {
   return (
     <main>
-      {/* Hero */}
       <section className="container grid items-center gap-12 py-20 md:grid-cols-2 md:py-28">
         <div className="animate-fade-in">
           <Badge variant="outline" className="mb-4 border-accent/40 text-primary">
-            MVP · Payments by Razorpay
+            Milestone-based freelance escrow
           </Badge>
           <h1 className="text-4xl font-bold leading-tight tracking-tight md:text-5xl">
-            Ship code &amp; design.
+            Ship work with clarity.
             <br />
-            Get paid with certainty.
+            Get paid by milestone.
           </h1>
           <p className="mt-5 max-w-lg text-lg text-foreground/75">
-            MileStack locks client funds the moment a milestone is funded, then
-            releases them the second the work is verified — a merged GitHub PR,
-            an approved Figma file, or a manual sign-off.
+            MileStack brings clients and freelancers together around a simple
+            agreement: commit funds to milestones, submit and review real work,
+            then release funds when the client approves.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button size="lg" variant="accent" asChild>
-              <Link href="/dashboard">
+              <Link href="/dashboard/client?intent=create">
                 Post a project <ArrowRight aria-hidden />
               </Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
-              <Link href="/dashboard">Join as a freelancer</Link>
+              <Link href="/dashboard/freelancer?intent=join">
+                Join as a freelancer
+              </Link>
             </Button>
           </div>
         </div>
 
-        {/* Sample escrow card — shows primary + accent + surface in action */}
-        <Card className="animate-fade-in border-primary/15 shadow-lg">
-          <CardHeader className="flex-row items-start justify-between space-y-0 gap-4">
-            <div className="space-y-1.5">
-              <CardTitle>Landing page redesign</CardTitle>
-              <CardDescription>Client: Acme Studio · 4 milestones</CardDescription>
-            </div>
-            <ProjectStatusBadge status="active" />
+        <Card className="animate-fade-in overflow-hidden border-primary/15 bg-[#f6ebd9] shadow-lg">
+          <CardHeader className="border-b border-primary/10 bg-[#451b2b] text-[#f6ebd9]">
+            <Badge className="w-fit bg-[#f6ebd9]/15 text-[#f6ebd9] hover:bg-[#f6ebd9]/15">
+              The MileStack loop
+            </Badge>
+            <CardTitle className="pt-2 text-2xl">One shared project. Three clear steps.</CardTitle>
+            <CardDescription className="text-[#f6ebd9]/70">
+              From the first commitment to the final approval.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
-            <div>
-              <div className="mb-2 flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Escrow progress</span>
-                <span className="font-semibold text-primary">62% released</span>
+          <CardContent className="space-y-5 p-6">
+            {STEPS.map((step, index) => (
+              <div key={step.number} className="flex gap-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary/20 font-serif font-bold text-primary">
+                  {index === 0 ? <Lock className="h-4 w-4" aria-hidden /> : step.number}
+                </span>
+                <div>
+                  <p className="font-semibold text-primary">{step.title}</p>
+                  <p className="mt-1 text-sm leading-6 text-foreground/70">{step.text}</p>
+                </div>
               </div>
-              <Progress value={62} aria-label="Escrow progress" />
-            </div>
-
-            <ul className="divide-y divide-border rounded-md border">
-              {SAMPLE_MILESTONES.map((m) => (
-                <li
-                  key={m.title}
-                  className="flex items-center justify-between gap-3 bg-background/40 px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{m.title}</p>
-                    <p className="text-xs text-muted-foreground">{formatINR(m.amount)}</p>
-                  </div>
-                  <MilestoneStatusBadge status={m.status} />
-                </li>
-              ))}
-            </ul>
+            ))}
           </CardContent>
         </Card>
       </section>
 
-      {/* How it works — accent step indicators */}
       <section id="how-it-works" className="border-y border-border bg-card/60 py-20">
         <div className="container">
-          <h2 className="text-3xl font-bold tracking-tight">How the escrow works</h2>
-          <p className="mt-2 max-w-2xl text-foreground/70">
-            Four steps, zero guesswork — every transition is enforced in
-            Postgres with row-level security.
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary/65">
+            The core loop
           </p>
-          <ol className="mt-10 grid gap-6 md:grid-cols-4">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className="relative">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-sm">
-                  <span className="text-sm font-bold">{i + 1}</span>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight">
+            From commitment to approval
+          </h2>
+          <ol className="mt-10 grid gap-6 md:grid-cols-3">
+            {STEPS.map((step) => (
+              <li key={step.number} className="rounded-xl border border-primary/10 bg-background/70 p-6">
+                <span className="font-serif text-sm font-bold tracking-widest text-primary/60">
+                  {step.number}
                 </span>
-                {i < STEPS.length - 1 && (
-                  <span
-                    aria-hidden
-                    className="absolute left-11 top-5 hidden h-[2px] w-[calc(100%-1.5rem)] bg-accent/30 md:block"
-                  />
-                )}
-                <h3 className="mt-4 text-lg font-semibold">{step.title}</h3>
-                <p className="mt-1 text-sm text-foreground/70">{step.text}</p>
+                <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-foreground/70">{step.text}</p>
               </li>
             ))}
           </ol>
         </div>
       </section>
 
-      {/* Features */}
-      <section id="escrow-flow" className="container py-20">
-        <h2 className="text-3xl font-bold tracking-tight">Verification that fits the work</h2>
+      <section id="about" className="container grid gap-10 py-20 md:grid-cols-[1.2fr_0.8fr] md:items-center">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary/65">
+            About us
+          </p>
+          <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight md:text-4xl">
+            Freelance work, with fewer uncertainties.
+          </h2>
+          <p className="mt-5 max-w-2xl leading-7 text-foreground/75">
+            MileStack makes the agreement between a client and freelancer easier
+            to follow. Clients commit funds against defined milestones. Freelancers
+            deliver the work and submit it for verification. Once the client
+            approves a milestone, its funds can move through the release flow.
+            Project accounts and records are powered by Supabase, with Razorpay
+            used for payment processing.
+          </p>
+          <Button className="mt-6" variant="outline" asChild>
+            <Link href="/#how-it-works">See how it works</Link>
+          </Button>
+        </div>
+        <Card className="border-primary/15 bg-[#f6ebd9]">
+          <CardHeader>
+            <CardTitle className="font-serif text-2xl">Built around real work</CardTitle>
+            <CardDescription>
+              A shared record keeps the project conversation grounded in deliverables.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <p className="text-sm leading-6">Supabase manages authentication and project data.</p>
+            </div>
+            <div className="flex items-start gap-3">
+              <Figma className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <p className="text-sm leading-6">Milestones can include submissions such as code or design work.</p>
+            </div>
+            <div className="flex items-start gap-3">
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+              <p className="text-sm leading-6">Razorpay provides the configured payment integration.</p>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section id="escrow-flow" className="container pb-20">
+        <h2 className="text-3xl font-bold tracking-tight">Work that can be reviewed</h2>
         <div className="mt-10 grid gap-6 md:grid-cols-3">
-          {FEATURES.map((f) => (
-            <Card key={f.title} className="border-border/80">
+          {FEATURES.map((feature) => (
+            <Card key={feature.title} className="border-border/80">
               <CardHeader>
                 <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-primary">
-                  <f.icon className="h-5 w-5" aria-hidden />
+                  <feature.icon className="h-5 w-5" aria-hidden />
                 </span>
-                <CardTitle className="text-lg">{f.title}</CardTitle>
-                <CardDescription>{f.text}</CardDescription>
+                <CardTitle className="text-lg">{feature.title}</CardTitle>
+                <CardDescription>{feature.text}</CardDescription>
               </CardHeader>
             </Card>
           ))}
         </div>
       </section>
 
-      {/* CTA band */}
       <section className="container pb-20">
         <Card className="border-accent/20 bg-primary text-primary-foreground shadow-lg">
           <CardContent className="flex flex-col items-center justify-between gap-6 py-10 text-center md:flex-row md:text-left">
             <div>
               <h2 className="text-2xl font-bold text-primary-foreground md:text-3xl">
-                Ready to lock your next deliverable?
+                Ready to start with a clear milestone plan?
               </h2>
               <p className="mt-2 text-primary-foreground/75">
-                Create a project, split it into milestones, and let the escrow do the chasing.
+                Post a project or join a project as a freelancer.
               </p>
             </div>
             <Button size="lg" variant="accent" className="shrink-0" asChild>
-              <Link href="/dashboard">
-                Open dashboard <Lock aria-hidden />
+              <Link href="/dashboard/client?intent=create">
+                Post a project <ArrowRight aria-hidden />
               </Link>
             </Button>
           </CardContent>
         </Card>
       </section>
 
-      {/* Trust strip */}
       <section className="border-t border-border bg-card/60 py-8">
         <div className="container flex flex-wrap items-center justify-center gap-x-10 gap-y-3 text-sm text-muted-foreground">
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> Funds locked in
-            milestone escrow
+            <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> Project and milestone records in Supabase
           </span>
           <span className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-primary" aria-hidden /> Auto-release after review window
-          </span>
-          <span className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden /> RLS-enforced data access
+            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden /> Razorpay payment integration
           </span>
         </div>
       </section>

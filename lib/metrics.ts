@@ -28,24 +28,30 @@ export interface FreelancerOverview {
  */
 export async function getFreelancerOverview(): Promise<FreelancerOverview> {
   const supabase = await createClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError) throw new Error(`Could not load the signed-in user: ${userError.message}`);
+  if (!user) throw new Error("Not authenticated. Sign in to view projects.");
 
-  const { data: projects } = await supabase
+  const { data: projects, error: projectsError } = await supabase
     .from("projects")
     .select("*, milestones(*)")
+    .eq("freelancer_id", user.id)
     .order("created_at", { ascending: false });
+  if (projectsError) throw new Error(`Could not load freelancer projects: ${projectsError.message}`);
 
   const projectList = (projects ?? []) as Project[];
   const projectIds = projectList.map((p) => p.id);
 
   // Only milestones from projects this user FREELANCES (they could also be
   // the client on other projects — those belong on the client dashboard).
-  const { data: milestones } = projectIds.length
+  const { data: milestones, error: milestonesError } = projectIds.length
     ? await supabase
         .from("milestones")
         .select("*")
         .in("project_id", projectIds)
         .order("created_at")
-    : { data: [] };
+    : { data: [], error: null };
+  if (milestonesError) throw new Error(`Could not load project milestones: ${milestonesError.message}`);
 
   const allMilestones = (milestones ?? []) as Milestone[];
   const locked = sum(allMilestones.filter((m) => m.status === "funded_in_escrow"));
@@ -95,35 +101,39 @@ export async function getClientOverview(): Promise<ClientOverview> {
   const supabase = await createClient();
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
+  if (userError) throw new Error(`Could not load the signed-in user: ${userError.message}`);
+  if (!user) throw new Error("Not authenticated. Sign in to view projects.");
 
-  // RLS already limits rows to projects where this user is the client; we
-  // additionally filter so invites (client_id null) never leak into metrics.
-  const [{ data: projects }, { data: milestones }, { data: inviteRows }] =
-    await Promise.all([
-      supabase
-        .from("projects")
-        .select("*, milestones(*)")
-        .not("client_id", "is", null)
-        .order("created_at", { ascending: false }),
-      supabase.from("milestones").select("*").order("created_at"),
-      supabase
-        .from("projects")
-        .select("*")
-        .is("client_id", null)
-        .eq("client_email", user?.email ?? "")
-        .order("created_at", { ascending: false }),
-    ]);
+  const [projectResult, milestoneResult, inviteResult] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("*, milestones(*)")
+      .eq("client_id", user.id)
+      .order("created_at", { ascending: false }),
+    supabase.from("milestones").select("*").order("created_at"),
+    supabase
+      .from("projects")
+      .select("*")
+      .is("client_id", null)
+      .eq("client_email", user.email ?? "")
+      .order("created_at", { ascending: false }),
+  ]);
+  if (projectResult.error) throw new Error(`Could not load client projects: ${projectResult.error.message}`);
+  if (milestoneResult.error) throw new Error(`Could not load project milestones: ${milestoneResult.error.message}`);
+  if (inviteResult.error) throw new Error(`Could not load project invitations: ${inviteResult.error.message}`);
 
-  const projectIds = new Set(((projects ?? []) as Project[]).map((p) => p.id));
-  const allMilestones = ((milestones ?? []) as Milestone[]).filter((m) =>
+  const projects = projectResult.data ?? [];
+  const projectIds = new Set((projects as Project[]).map((p) => p.id));
+  const allMilestones = ((milestoneResult.data ?? []) as Milestone[]).filter((m) =>
     projectIds.has(m.project_id)
   );
 
   const locked = sum(allMilestones.filter((m) => m.status === "funded_in_escrow"));
   const released = sum(allMilestones.filter((m) => m.status === "released"));
   const needsReview = allMilestones.filter((m) => m.status === "ready_for_review");
-  const committed = ((projects ?? []) as Project[]).reduce(
+  const committed = (projects as Project[]).reduce(
     (acc, p) => acc + Number(p.total_amount ?? 0),
     0
   );
@@ -151,8 +161,8 @@ export async function getClientOverview(): Promise<ClientOverview> {
   ];
 
   return {
-    projects: (projects ?? []) as Project[],
-    invites: (inviteRows ?? []) as Project[],
+    projects: projects as Project[],
+    invites: (inviteResult.data ?? []) as Project[],
     milestones: allMilestones,
     metrics,
   };

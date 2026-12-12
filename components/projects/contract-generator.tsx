@@ -37,7 +37,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { VerificationType } from "@/lib/types";
+import type { UserRole, VerificationType } from "@/lib/types";
 import {
   parseFigmaFileKey,
   parseGithubPrInput,
@@ -135,7 +135,7 @@ function splitGithubPaste(m: MilestoneDraft): MilestoneDraft {
   };
 }
 
-export function ContractGenerator() {
+export function ContractGenerator({ role }: { role: UserRole }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -144,7 +144,7 @@ export function ContractGenerator() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
+  const [otherPartyEmail, setOtherPartyEmail] = useState("");
   const [totalAmount, setTotalAmount] = useState("");
 
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([
@@ -171,8 +171,12 @@ export function ContractGenerator() {
     if (title.trim().length < 3) return "Give the project a title of at least 3 characters.";
     if (!Number.isFinite(total) || total <= 0)
       return "Total budget must be greater than 0.";
-    if (clientEmail.trim() && !EMAIL_RE.test(clientEmail.trim()))
+    if (role === "client" && !EMAIL_RE.test(otherPartyEmail.trim())) {
+      return "Enter the email address of a registered freelancer.";
+    }
+    if (role === "freelancer" && otherPartyEmail.trim() && !EMAIL_RE.test(otherPartyEmail.trim())) {
       return "Enter a valid client email, or leave it blank.";
+    }
     return null;
   }
 
@@ -245,7 +249,8 @@ export function ContractGenerator() {
       const result = await generateContract({
         title: title.trim(),
         description: description.trim(),
-        clientEmail: clientEmail.trim(),
+        clientEmail: role === "freelancer" ? otherPartyEmail.trim() : "",
+        freelancerEmail: role === "client" ? otherPartyEmail.trim() : "",
         totalAmount: total,
         // Apply pasted-URL splitting before serializing.
         milestones: milestones.map((m) => toInput(splitGithubPaste(m))),
@@ -276,7 +281,7 @@ export function ContractGenerator() {
           <CardHeader>
             <CardTitle>Project details</CardTitle>
             <CardDescription>
-              These become the contract header your client reviews before
+              These become the contract header the other party reviews before
               funding.
             </CardDescription>
           </CardHeader>
@@ -295,15 +300,25 @@ export function ContractGenerator() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cg-client">Client email (for the invite)</Label>
+              <Label htmlFor="cg-other-party">
+                {role === "client"
+                  ? "Registered freelancer email (required)"
+                  : "Client email (optional invite)"}
+              </Label>
               <Input
-                id="cg-client"
+                id="cg-other-party"
                 type="email"
-                value={clientEmail}
-                onChange={(e) => setClientEmail(e.target.value)}
-                placeholder="client@company.com"
+                value={otherPartyEmail}
+                onChange={(e) => setOtherPartyEmail(e.target.value)}
+                placeholder={role === "client" ? "freelancer@company.com" : "client@company.com"}
+                required={role === "client"}
                 className={FIELD}
               />
+              {role === "client" && (
+                <p className="text-xs text-muted-foreground">
+                  The freelancer must already have a MileStack account.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -572,7 +587,7 @@ export function ContractGenerator() {
               Review & generate
             </CardTitle>
             <CardDescription>
-              Once generated, this contract gets a shareable client link.
+              Once generated, this contract gets a shareable link for the other party.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -591,12 +606,12 @@ export function ContractGenerator() {
               <div className="space-y-3">
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-muted-foreground">
-                    Client
+                    {role === "client" ? "Freelancer" : "Client"}
                   </dt>
                   <dd className="font-medium">
-                    {clientEmail.trim() || (
+                    {otherPartyEmail.trim() || (
                       <span className="text-muted-foreground">
-                        Not set — share the link instead
+                        Not set — share the contract link instead
                       </span>
                     )}
                   </dd>

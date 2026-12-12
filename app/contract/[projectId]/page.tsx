@@ -86,11 +86,20 @@ export default async function ContractPage({
     milestones: Project["milestones"];
   };
 
-  const { data: freelancer } = await supabase
-    .from("users")
-    .select("full_name, email")
-    .eq("id", project.freelancer_id)
-    .maybeSingle();
+  const [freelancerResult, clientResult] = await Promise.all([
+    supabase
+      .from("users")
+      .select("full_name, email")
+      .eq("id", project.freelancer_id)
+      .maybeSingle(),
+    project.client_id
+      ? supabase
+          .from("users")
+          .select("full_name, email")
+          .eq("id", project.client_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
 
   // Anonymous payer receipt: the (possibly account-less) client's payment
   // stays verifiable on this link forever — latest escrow transaction per
@@ -124,8 +133,19 @@ export default async function ContractPage({
     <ContractView
       project={project}
       freelancer={
-        freelancer
-          ? { full_name: freelancer.full_name, email: freelancer.email }
+        freelancerResult.data
+          ? {
+              full_name: freelancerResult.data.full_name,
+              email: freelancerResult.data.email,
+            }
+          : null
+      }
+      client={
+        clientResult.data
+          ? {
+              full_name: clientResult.data.full_name,
+              email: clientResult.data.email,
+            }
           : null
       }
       escrowByMilestone={escrowByMilestone}

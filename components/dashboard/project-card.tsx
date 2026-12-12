@@ -1,5 +1,6 @@
 import { MilestoneStatusBadge, ProjectStatusBadge } from "@/components/status-badges";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import type { Milestone, Project } from "@/lib/types";
 import { cn, formatINR } from "@/lib/utils";
@@ -116,6 +117,13 @@ export function ProjectCard({
   perspective: "freelancer" | "client";
 }) {
   const milestones = (project.milestones ?? []) as Milestone[];
+  const isOwner =
+    perspective === "client"
+      ? !project.client_email
+      : !project.client_id;
+  const relationship = isOwner
+    ? "Creator / Owner"
+    : "Invited / Collaborator";
   const released = milestones.filter((m) => m.status === "released").length;
   const progress = milestones.length
     ? Math.round((released / milestones.length) * 100)
@@ -130,11 +138,16 @@ export function ProjectCard({
             {perspective === "freelancer"
               ? project.client_email
                 ? `Client: ${project.client_email}`
-                : "No client invited yet"
+                : project.client_id
+                  ? "Posted by a client"
+                  : "No client invited yet"
               : `Budget: ${formatINR(project.total_amount)}`}
           </CardDescription>
         </div>
-        <ProjectStatusBadge status={project.status} />
+        <div className="flex flex-col items-end gap-2">
+          <ProjectStatusBadge status={project.status} />
+          <Badge variant={isOwner ? "secondary" : "outline"}>{relationship}</Badge>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-4">

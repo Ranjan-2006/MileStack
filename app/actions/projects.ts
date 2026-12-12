@@ -22,21 +22,6 @@ import type {
   VerificationType,
 } from "@/lib/types";
 
-export interface CreateProjectInput {
-  title: string;
-  description?: string;
-  clientEmail?: string;
-  totalAmount: number;
-}
-
-export interface CreateClientProjectInput {
-  title: string;
-  description?: string;
-  freelancerEmail: string;
-  milestoneTitle: string;
-  totalAmount: number;
-}
-
 async function requireUser() {
   const supabase = await createClient();
   const {
@@ -86,165 +71,6 @@ export async function getProject(
   return { data: data as Project, error: null };
 }
 
-/** Create a project owned by the signed-in freelancer. */
-export async function createProject(
-  input: CreateProjectInput
-): Promise<ActionResult<Project>> {
-  if (!isSupabaseConfigured()) {
-    return { data: null, error: NOT_CONFIGURED_ERROR };
-  }
-
-  const { supabase, user } = await requireUser();
-  if (!user) return { data: null, error: "Not authenticated. Sign in first." };
-
-  if (!input.title || input.title.trim().length < 3) {
-    return { data: null, error: "Title must be at least 3 characters." };
-  }
-  if (!Number.isFinite(input.totalAmount) || input.totalAmount <= 0) {
-    return { data: null, error: "Total amount must be greater than 0." };
-  }
-
-  const { data, error } = await supabase
-    .from("projects")
-    .insert({
-      title: input.title.trim(),
-      description: input.description?.trim() || null,
-      client_email: input.clientEmail?.trim().toLowerCase() || null,
-      total_amount: input.totalAmount,
-      freelancer_id: user.id, // enforced again by RLS
-      status: "draft",
-    })
-    .select()
-    .single();
-
-  if (error) return { data: null, error: error.message };
-
-  revalidatePath("/dashboard");
-  return { data: data as Project, error: null };
-}
-
-/** Create a client-owned project and its first fundable milestone in Supabase. */
-export async function createClientProject(
-  input: CreateClientProjectInput
-): Promise<ActionResult<Project>> {
-  if (!isSupabaseConfigured()) {
-    return { data: null, error: NOT_CONFIGURED_ERROR };
-  }
-  if (!isServiceRoleConfigured()) {
-    return { data: null, error: SERVICE_ROLE_NOT_CONFIGURED_ERROR };
-  }
-
-  const { supabase, user } = await requireUser();
-  if (!user) return { data: null, error: "Not authenticated. Sign in first." };
-
-  const { data: profile, error: profileError } = await supabase
-    .from("users")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (profileError) return { data: null, error: profileError.message };
-  if (profile?.role !== "client") {
-    return { data: null, error: "Only client accounts can create projects here." };
-  }
-
-  if (!input || typeof input !== "object") {
-    return { data: null, error: "Project details are required." };
-  }
-
-  const title = typeof input.title === "string" ? input.title.trim() : "";
-  const description =
-    typeof input.description === "string" ? input.description.trim() : "";
-  const freelancerEmail =
-    typeof input.freelancerEmail === "string"
-      ? input.freelancerEmail.trim().toLowerCase()
-      : "";
-  const milestoneTitle =
-    typeof input.milestoneTitle === "string" ? input.milestoneTitle.trim() : "";
-  const amount = Number(input.totalAmount);
-
-  if (title.length < 3 || title.length > 200) {
-    return { data: null, error: "Project title must be 3–200 characters." };
-  }
-  if (description.length > 5000) {
-    return { data: null, error: "Description must be 5,000 characters or fewer." };
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(freelancerEmail)) {
-    return { data: null, error: "Enter a valid freelancer email address." };
-  }
-  if (milestoneTitle.length < 3 || milestoneTitle.length > 200) {
-    return { data: null, error: "Milestone title must be 3–200 characters." };
-  }
-  if (!Number.isFinite(amount) || amount < 1) {
-    return { data: null, error: "Budget must be at least ₹1." };
-  }
-  const totalAmount = Math.round(amount * 100) / 100;
-
-  const admin = createAdminClient();
-  const { data: freelancer, error: freelancerError } = await admin
-    .from("users")
-    .select("id, role")
-    .eq("email", freelancerEmail)
-    .maybeSingle();
-
-  if (freelancerError) return { data: null, error: freelancerError.message };
-  if (!freelancer || freelancer.role !== "freelancer") {
-    return {
-      data: null,
-      error: "No registered freelancer account was found for that email.",
-    };
-  }
-  if (freelancer.id === user.id) {
-    return { data: null, error: "You cannot assign a project to yourself." };
-  }
-
-  const { data: project, error: projectError } = await admin
-    .from("projects")
-    .insert({
-      title,
-      description: description || null,
-      freelancer_id: freelancer.id,
-      client_id: user.id,
-      client_email: user.email?.trim().toLowerCase() || null,
-      total_amount: totalAmount,
-      status: "draft",
-    })
-    .select()
-    .single();
-
-  if (projectError) return { data: null, error: projectError.message };
-
-  const autoReleaseDeadline = new Date(
-    Date.now() + 7 * 24 * 60 * 60 * 1000
-  ).toISOString();
-  const { error: milestoneError } = await admin.from("milestones").insert({
-    project_id: project.id,
-    title: milestoneTitle,
-    amount: totalAmount,
-    verification_type: "manual_review",
-    auto_release_deadline: autoReleaseDeadline,
-  });
-
-  if (milestoneError) {
-    const { error: rollbackError } = await admin
-      .from("projects")
-      .delete()
-      .eq("id", project.id);
-    const rollbackMessage = rollbackError
-      ? ` The incomplete project could not be removed: ${rollbackError.message}`
-      : "";
-    return {
-      data: null,
-      error: `Could not save the first milestone: ${milestoneError.message}.${rollbackMessage}`,
-    };
-  }
-
-  revalidatePath("/dashboard/client");
-  revalidatePath("/dashboard/freelancer");
-  revalidatePath(`/contract/${project.id}`);
-  return { data: project as Project, error: null };
-}
-
 /** One milestone in the contract generator's payload. */
 export interface ContractMilestoneInput {
   title: string;
@@ -261,6 +87,7 @@ export interface GenerateContractInput {
   title: string;
   description?: string;
   clientEmail?: string;
+  freelancerEmail?: string;
   totalAmount: number;
   milestones: ContractMilestoneInput[];
 }
@@ -270,6 +97,7 @@ const VERIFICATION_TYPES: VerificationType[] = [
   "figma_approval",
   "manual_review",
 ];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Project/Contract Generator — creates the project AND its milestones in one
@@ -287,24 +115,63 @@ export async function generateContract(
   if (!isSupabaseConfigured()) {
     return { data: null, error: NOT_CONFIGURED_ERROR };
   }
+  if (!input || typeof input !== "object") {
+    return { data: null, error: "Project details are required." };
+  }
 
   const { supabase, user } = await requireUser();
   if (!user) return { data: null, error: "Not authenticated. Sign in first." };
 
-  const title = input.title.trim();
+  const { data: profile, error: profileError } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) return { data: null, error: profileError.message };
+
+  const role =
+    profile?.role === "client" || profile?.role === "freelancer"
+      ? profile.role
+      : user.user_metadata?.role === "client" || user.user_metadata?.role === "freelancer"
+        ? user.user_metadata.role
+        : null;
+  if (!role) return { data: null, error: "Your account role is not set. Contact support for help." };
+
+  const title = typeof input.title === "string" ? input.title.trim() : "";
   if (title.length < 3 || title.length > 200) {
     return { data: null, error: "Title must be 3–200 characters." };
   }
   if (!Number.isFinite(input.totalAmount) || input.totalAmount <= 0) {
     return { data: null, error: "Total amount must be greater than 0." };
   }
-  if (!input.milestones || input.milestones.length === 0) {
+  if (!Array.isArray(input.milestones) || input.milestones.length === 0) {
     return { data: null, error: "Add at least one milestone." };
+  }
+  const description =
+    typeof input.description === "string" ? input.description.trim() : "";
+  const clientEmail =
+    typeof input.clientEmail === "string"
+      ? input.clientEmail.trim().toLowerCase()
+      : "";
+  const freelancerEmail =
+    typeof input.freelancerEmail === "string"
+      ? input.freelancerEmail.trim().toLowerCase()
+      : "";
+
+  if (role === "client") {
+    if (!isServiceRoleConfigured()) {
+      return { data: null, error: SERVICE_ROLE_NOT_CONFIGURED_ERROR };
+    }
+    if (!EMAIL_RE.test(freelancerEmail)) {
+      return { data: null, error: "Enter the registered freelancer's email address." };
+    }
+  } else if (clientEmail && !EMAIL_RE.test(clientEmail)) {
+    return { data: null, error: "Enter a valid client email, or leave it blank." };
   }
 
   const milestones = input.milestones.map((m) => ({
     ...m,
-    title: (m.title ?? "").trim(),
+    title: typeof m.title === "string" ? m.title.trim() : "",
     amount: Number(m.amount),
     verificationType: VERIFICATION_TYPES.includes(m.verificationType)
       ? m.verificationType
@@ -361,15 +228,44 @@ export async function generateContract(
     };
   }
 
-  // 1) Create the contract (draft until the client funds the first milestone).
-  const { data: project, error: projectError } = await supabase
+  let writer = supabase;
+  let clientId: string | null = null;
+  let freelancerId = user.id;
+  let invitedClientEmail: string | null = clientEmail || null;
+
+  if (role === "client") {
+    const admin = createAdminClient();
+    const { data: freelancer, error: freelancerError } = await admin
+      .from("users")
+      .select("id, role")
+      .eq("email", freelancerEmail)
+      .maybeSingle();
+    if (freelancerError) return { data: null, error: freelancerError.message };
+    if (!freelancer || freelancer.role !== "freelancer") {
+      return {
+        data: null,
+        error: "No registered freelancer account was found for that email.",
+      };
+    }
+    if (freelancer.id === user.id) {
+      return { data: null, error: "You cannot assign a project to yourself." };
+    }
+    writer = admin;
+    clientId = user.id;
+    freelancerId = freelancer.id;
+    invitedClientEmail = null;
+  }
+
+  // Create the contract (draft until its first milestone is funded).
+  const { data: project, error: projectError } = await writer
     .from("projects")
     .insert({
       title,
-      description: input.description?.trim() || null,
-      client_email: input.clientEmail?.trim().toLowerCase() || null,
+      description: description || null,
+      client_id: clientId,
+      client_email: invitedClientEmail,
       total_amount: input.totalAmount,
-      freelancer_id: user.id, // enforced again by RLS
+      freelancer_id: freelancerId,
       status: "draft",
     })
     .select()
@@ -377,14 +273,13 @@ export async function generateContract(
 
   if (projectError) return { data: null, error: projectError.message };
 
-  // 2) Add milestones one by one (RLS-scoped). Any failure rolls the draft back
-  //    so the freelancer can simply retry instead of finding a broken contract.
+  // A multi-row insert keeps the milestone set together; remove the new draft
+  // if the database rejects any part of it.
   const autoReleaseDeadline = new Date(
     Date.now() + 7 * 24 * 60 * 60 * 1000
   ).toISOString();
-
-  for (const m of milestones) {
-    const { error: milestoneError } = await supabase.from("milestones").insert({
+  const { error: milestoneError } = await writer.from("milestones").insert(
+    milestones.map((m) => ({
       project_id: project.id,
       title: m.title,
       amount: m.amount,
@@ -394,18 +289,25 @@ export async function generateContract(
       github_pr_number: m.githubPrNumber || null,
       figma_file_key: m.figmaFileKey || null,
       auto_release_deadline: autoReleaseDeadline,
-    });
+    }))
+  );
 
-    if (milestoneError) {
-      await supabase.from("projects").delete().eq("id", project.id);
-      return {
-        data: null,
-        error: `Could not save milestone "${m.title}": ${milestoneError.message}`,
-      };
-    }
+  if (milestoneError) {
+    const { error: rollbackError } = await writer
+      .from("projects")
+      .delete()
+      .eq("id", project.id);
+    const rollbackMessage = rollbackError
+      ? ` The incomplete project could not be removed: ${rollbackError.message}`
+      : "";
+    return {
+      data: null,
+      error: `Could not save the project milestones: ${milestoneError.message}.${rollbackMessage}`,
+    };
   }
 
-  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/client");
+  revalidatePath("/dashboard/freelancer");
   revalidatePath(`/contract/${project.id}`);
   return { data: project as Project, error: null };
 }
@@ -423,6 +325,16 @@ export async function acceptProjectInvite(
 
   const { supabase, user } = await requireUser();
   if (!user) return { data: null, error: "Not authenticated. Sign in first." };
+
+  const { data: profile, error: profileError } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) return { data: null, error: profileError.message };
+  if (profile?.role !== "client") {
+    return { data: null, error: "Only client accounts can accept project invitations." };
+  }
 
   const { data, error } = await supabase
     .from("projects")
@@ -442,5 +354,7 @@ export async function acceptProjectInvite(
   }
 
   revalidatePath("/dashboard");
+  revalidatePath("/dashboard/client");
+  revalidatePath("/dashboard/freelancer");
   return { data: data as Project, error: null };
 }

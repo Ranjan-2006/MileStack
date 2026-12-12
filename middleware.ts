@@ -63,11 +63,35 @@ export async function middleware(request: NextRequest) {
 
   // Signed in and on an auth page -> skip straight to the right dashboard.
   if (user && isAuthRoute) {
-    const role = user.user_metadata?.role as string | undefined;
+    const { data: profile } = await supabase
+      .from("users")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+    const metadataRole = user.user_metadata?.role;
+    const role =
+      profile?.role === "client" || profile?.role === "freelancer"
+        ? profile.role
+        : metadataRole === "client" || metadataRole === "freelancer"
+          ? metadataRole
+          : null;
+    const requestedRole = request.nextUrl.searchParams.get("role");
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname =
-      role === "client" ? "/dashboard/client" : "/dashboard/freelancer";
+      role === "client"
+        ? "/dashboard/client"
+        : role === "freelancer"
+          ? "/dashboard/freelancer"
+          : "/dashboard";
     dashboardUrl.search = "";
+    if (
+      (requestedRole === "client" || requestedRole === "freelancer") &&
+      role &&
+      requestedRole !== role
+    ) {
+      dashboardUrl.searchParams.set("roleMismatch", "1");
+      dashboardUrl.searchParams.set("requestedRole", requestedRole);
+    }
     return NextResponse.redirect(dashboardUrl);
   }
 

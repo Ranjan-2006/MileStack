@@ -62,7 +62,11 @@ export default async function DashboardLayout({
     <div className="min-h-screen bg-background">
       <DashboardHeader
         name={profile?.full_name || metadataName || user.email || null}
-        role={metadataRole || profile?.role || null}
+        role={
+          profile?.role === "client" || profile?.role === "freelancer"
+            ? profile.role
+            : metadataRole
+        }
       />
       <ProfileSyncNotice />
       {children}

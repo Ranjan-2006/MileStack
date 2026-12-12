@@ -1,37 +1,109 @@
-import { NewProjectForm } from "@/components/projects/new-project-form";
-import { getCurrentPersona } from "@/lib/spec/session";
+import { redirect } from "next/navigation";
+
+import { RoleMismatchNotice } from "@/components/auth/role-mismatch-notice";
+import { ContractGenerator } from "@/components/projects/contract-generator";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { UserRole } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "New project — MileStack",
+  title: "Create a project — MileStack",
 };
 
-export default async function NewProjectPage() {
-  const persona = await getCurrentPersona();
+function isUserRole(value: string | undefined): value is UserRole {
+  return value === "client" || value === "freelancer";
+}
+
+export default async function NewProjectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string }>;
+}) {
+  const { role: requested } = await searchParams;
+  const requestedRole = isUserRole(requested) ? requested : null;
+
+  if (!isSupabaseConfigured()) {
+    return (
+      <main className="container max-w-5xl py-10">
+        <Alert variant="accent">
+          <AlertTitle>Connect Supabase to create a project</AlertTitle>
+          <AlertDescription>
+            Project creation is available after Supabase is configured. No demo
+            project will be created.
+          </AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) {
+    redirect(`/auth/login?role=${requestedRole ?? "client"}&next=${encodeURIComponent("/projects/new")}`);
+  }
+
+  const { data: profile, error } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    return (
+      <main className="container max-w-5xl py-10">
+        <Alert variant="destructive">
+          <AlertTitle>Could not load your account role</AlertTitle>
+          <AlertDescription>{error.message}</AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+
+  const role =
+    profile?.role === "client" || profile?.role === "freelancer"
+      ? profile.role
+      : user.user_metadata?.role === "client" || user.user_metadata?.role === "freelancer"
+        ? user.user_metadata.role
+        : null;
+
+  if (!role) {
+    return (
+      <main className="container max-w-5xl py-10">
+        <Alert variant="destructive">
+          <AlertTitle>Your account role is not set</AlertTitle>
+          <AlertDescription>Contact support before creating a project.</AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+
+  if (requestedRole && requestedRole !== role) {
+    return (
+      <main className="container max-w-5xl py-10">
+        <RoleMismatchNotice actualRole={role} requestedRole={requestedRole} />
+      </main>
+    );
+  }
 
   return (
     <main className="container max-w-5xl space-y-8 py-10">
       <header className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
-          {persona.role === "client" ? "Client workspace" : "Freelancer workspace"}
+          {role === "client" ? "Client workspace" : "Freelancer workspace"}
         </p>
-        <h1 className="text-3xl font-bold tracking-tight">Create a project</h1>
+        <h1 className="text-3xl font-bold tracking-tight">
+          {role === "client" ? "Post a project" : "Create a project"}
+        </h1>
         <p className="max-w-2xl text-foreground/70">
-          Set the work, split it into milestones, and pick the rule that proves
-          each one is done. The client funds the escrow after the milestones are
-          defined.
+          Define the scope and budget, split the work into milestones, and choose
+          how each submission will be reviewed. This creates a real Supabase
+          project and shared contract.
         </p>
       </header>
-
-      {persona.role !== "client" && (
-        <div className="rounded-lg border border-primary/25 bg-card px-4 py-3 text-sm">
-          You are viewing as the freelancer. Switch to the client profile in the top
-          bar to submit and fund a project; this form stays open so you can draft it.
-        </div>
-      )}
-
-      <NewProjectForm />
+      <ContractGenerator role={role} />
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import type { UserRole } from "@/lib/types";
 
 const ROLES = [
   { value: "freelancer", label: "Freelancer", hint: "I deliver code & design work" },
@@ -26,14 +27,20 @@ function OAuthSubmitButton({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SignupForm({ next = "" }: { next?: string }) {
+export function SignupForm({
+  next = "",
+  role: initialRole,
+}: {
+  next?: string;
+  role: UserRole;
+}) {
   const [state, formAction, isPending] = useActionState(signUpWithEmail, {
     error: null,
     message: null,
   });
   // Shared with the Google form — the role picker lives in the email form,
   // so the chosen role must ride along explicitly for Google signups.
-  const [role, setRole] = useState<(typeof ROLES)[number]["value"]>("freelancer");
+  const [role, setRole] = useState<UserRole>(initialRole);
 
   return (
     <div className="space-y-5">
@@ -119,6 +126,7 @@ export function SignupForm({ next = "" }: { next?: string }) {
       <form action={signInWithGoogle}>
         <input type="hidden" name="next" value={next} />
         <input type="hidden" name="role" value={role} />
+        <input type="hidden" name="intent" value="signup" />
         <OAuthSubmitButton>
           <GoogleIcon className="h-4 w-4" /> Sign up with Google
         </OAuthSubmitButton>
@@ -126,7 +134,10 @@ export function SignupForm({ next = "" }: { next?: string }) {
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/auth/login" className="font-medium text-primary underline-offset-4 hover:underline">
+        <Link
+          href={`/auth/login?${new URLSearchParams({ role, ...(next ? { next } : {}) }).toString()}`}
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
           Sign in
         </Link>
       </p>
