@@ -298,9 +298,12 @@ async function finalizeRelease(
  * payment to the client and mark the milestone refunded.
  *
  * Mirrors releaseAndPayout's safety properties:
- *  - Refund attempted exactly once per escrow transaction (the refund row is
- *    claimed with a status-guarded update BEFORE the API call, and the
- *    resulting razorpay_refund_id is persisted for audit).
+ *  - Refund attempted exactly once per escrow transaction. Razorpay's refund
+ *    endpoint has no idempotency key, so the escrow row is CLAIMED first with
+ *    a status-guarded update (locked -> refunding): only one caller wins, a
+ *    double click or parallel admin stops before the API call, and a claim
+ *    left by a crash fails closed instead of refunding twice. The resulting
+ *    razorpay_refund_id is persisted for audit.
  *  - Money first, bookkeeping second: if the refund API fails, the milestone
  *    stays disputed and the admin can retry — nothing is half-resolved.
  *  - If no captured payment exists (legacy rows), the state machine simply
@@ -368,6 +371,27 @@ export async function refundDispute(milestoneId: string): Promise<PayoutResult> 
     };
   }
 
+  // Claim the escrow row BEFORE the API call. The status guard makes the
+  // claim atomic: a second click, a parallel admin or a retried request gets
+  // zero rows back here and never reaches Razorpay, so one payment can never
+  // be refunded twice.
+  const { data: claim, error: claimError } = await supabase
+    .from("escrow_transactions")
+    .update({ status: "refunding" as const })
+    .eq("id", escrow.id)
+    .eq("status", "locked")
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) return { ok: false, error: claimError.message };
+  if (!claim) {
+    return {
+      ok: false,
+      error:
+        "A refund for this milestone is already in progress or done — refresh the dispute to see its current state before retrying.",
+    };
+  }
+
   try {
     const refund = await createRazorpayRefund({
       paymentId: escrow.razorpay_payment_id,
@@ -382,7 +406,7 @@ export async function refundDispute(milestoneId: string): Promise<PayoutResult> 
         razorpay_refund_id: refund.id as string,
       })
       .eq("id", escrow.id)
-      .is("razorpay_refund_id", null);
+      .eq("status", "refunding");
 
     await finalizeRefund(supabase, milestone.id, milestone.project_id);
 
@@ -393,6 +417,14 @@ export async function refundDispute(milestoneId: string): Promise<PayoutResult> 
       refundId: refund.id as string,
     };
   } catch (err) {
+    // Give the claim back so the admin can retry; the milestone stays
+    // disputed, so nothing is half-resolved.
+    await supabase
+      .from("escrow_transactions")
+      .update({ status: "locked" as const })
+      .eq("id", escrow.id)
+      .eq("status", "refunding");
+
     if (err instanceof RazorpayError) {
       return {
         ok: false,
@@ -404,6 +436,186 @@ export async function refundDispute(milestoneId: string): Promise<PayoutResult> 
       error: err instanceof Error ? err.message : "Refund failed.",
     };
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Extra captured payments
+ * ------------------------------------------------------------------ */
+
+export interface DuplicateRefundResult {
+  ok: boolean;
+  refunded: boolean;
+  refundId?: string;
+  error?: string;
+}
+
+/**
+ * A claim older than this is treated as abandoned (the process died between
+ * recording the row and finishing the refund) and may be retried.
+ */
+const STALE_REFUND_MS = 5 * 60 * 1000;
+
+/** Calls Razorpay for one recorded duplicate row and stores the outcome. */
+async function attemptDuplicateRefund(
+  supabase: ReturnType<typeof createAdminClient>,
+  rowId: string,
+  input: { milestoneId: string; razorpayPaymentId: string; amountPaise: number }
+): Promise<DuplicateRefundResult> {
+  try {
+    const refund = await createRazorpayRefund({
+      paymentId: input.razorpayPaymentId,
+      amountPaise: input.amountPaise,
+      notes: { milestone_id: input.milestoneId, duplicate_payment: "true" },
+    });
+
+    await supabase
+      .from("duplicate_payments")
+      .update({
+        status: "refunded" as const,
+        razorpay_refund_id: refund.id as string,
+        note: "Extra captured payment refunded to the payer automatically.",
+      })
+      .eq("id", rowId)
+      .eq("status", "pending");
+
+    return { ok: true, refunded: true, refundId: refund.id as string };
+  } catch (err) {
+    const message =
+      err instanceof RazorpayError
+        ? err.message
+        : err instanceof Error
+          ? err.message
+          : "Refund failed.";
+
+    // Flag it for an admin: the money is still with us, so it must be seen.
+    await supabase
+      .from("duplicate_payments")
+      .update({
+        status: "needs_review" as const,
+        note: `Automatic refund failed: ${message}`.slice(0, 500),
+      })
+      .eq("id", rowId)
+      .eq("status", "pending");
+
+    return { ok: false, refunded: false, error: message };
+  }
+}
+
+/**
+ * A second captured payment for a milestone that was already funded.
+ *
+ * The money is not escrow for anything, so it goes straight back to the
+ * payer. A row in duplicate_payments is written FIRST (unique per payment
+ * id), so a webhook replay or a parallel verify call can never refund the
+ * same capture twice. A refund that fails leaves the row at needs_review,
+ * where an admin can see it and reconcile it in the Razorpay dashboard.
+ *
+ * A crash between recording the row and finishing the refund leaves it at
+ * 'pending'. Each attempt stamps refund_claimed_at: a fresh stamp means an
+ * attempt is still running (no second refund), and a stale one is reclaimed
+ * and retried. A retry never reports success for money that did not move.
+ */
+export async function refundDuplicatePayment(input: {
+  milestoneId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  amountPaise: number;
+}): Promise<DuplicateRefundResult> {
+  const supabase = createAdminClient();
+  const amountPaise = Math.round(input.amountPaise);
+
+  const { data: claimed, error: insertError } = await supabase
+    .from("duplicate_payments")
+    .upsert(
+      {
+        milestone_id: input.milestoneId,
+        razorpay_order_id: input.razorpayOrderId,
+        razorpay_payment_id: input.razorpayPaymentId,
+        amount_paise: amountPaise,
+        status: "pending" as const,
+        refund_claimed_at: new Date().toISOString(),
+      },
+      { onConflict: "razorpay_payment_id", ignoreDuplicates: true }
+    )
+    .select("id")
+    .maybeSingle();
+
+  if (insertError) {
+    return { ok: false, refunded: false, error: insertError.message };
+  }
+
+  // Already recorded (webhook replay / double verify): read the stored
+  // outcome instead of starting a blind second refund.
+  if (!claimed) {
+    const { data: existing, error: loadError } = await supabase
+      .from("duplicate_payments")
+      .select("id, status, razorpay_refund_id, refund_claimed_at")
+      .eq("razorpay_payment_id", input.razorpayPaymentId)
+      .maybeSingle();
+
+    if (loadError) return { ok: false, refunded: false, error: loadError.message };
+    if (!existing) {
+      return {
+        ok: false,
+        refunded: false,
+        error: "Could not record the extra payment — try again.",
+      };
+    }
+
+    if (existing.status === "refunded") {
+      return {
+        ok: true,
+        refunded: true,
+        refundId: existing.razorpay_refund_id ?? undefined,
+      };
+    }
+
+    if (existing.status === "needs_review") {
+      return {
+        ok: false,
+        refunded: false,
+        error:
+          "The extra payment is flagged for admin review — it was not refunded automatically.",
+      };
+    }
+
+    // Still pending. Reclaim it only when the lease is stale (the earlier
+    // attempt died); the guard lets exactly one retry win.
+    const cutoff = new Date(Date.now() - STALE_REFUND_MS).toISOString();
+    const { data: reclaimed, error: reclaimError } = await supabase
+      .from("duplicate_payments")
+      .update({ refund_claimed_at: new Date().toISOString() })
+      .eq("id", existing.id)
+      .eq("status", "pending")
+      .lt("refund_claimed_at", cutoff)
+      .select("id")
+      .maybeSingle();
+
+    if (reclaimError) {
+      return { ok: false, refunded: false, error: reclaimError.message };
+    }
+    if (!reclaimed) {
+      return {
+        ok: false,
+        refunded: false,
+        error: "A refund for the extra payment is already in progress.",
+      };
+    }
+
+    // The earlier attempt was abandoned — retry it for real.
+    return attemptDuplicateRefund(supabase, reclaimed.id, {
+      milestoneId: input.milestoneId,
+      razorpayPaymentId: input.razorpayPaymentId,
+      amountPaise,
+    });
+  }
+
+  // A fresh row: this call owns the claim, so refund it now.
+  return attemptDuplicateRefund(supabase, claimed.id, {
+    milestoneId: input.milestoneId,
+    razorpayPaymentId: input.razorpayPaymentId,
+    amountPaise,
+  });
 }
 
 /** Status-guarded refund completion + project unfreeze. */

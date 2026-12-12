@@ -11,7 +11,8 @@ export type MilestoneStatus =
   /** Client-won dispute outcome: the escrow payment was returned. */
   | "refunded";
 export type VerificationType = "github_pr" | "figma_approval" | "manual_review";
-export type EscrowStatus = "locked" | "released" | "refunded";
+/** `refunding` = a refund was claimed and is in flight (migration 00005). */
+export type EscrowStatus = "locked" | "refunding" | "released" | "refunded";
 export type DisputeStatus =
   | "open"
   | "resolved_freelancer"
@@ -64,6 +65,22 @@ export interface EscrowTransaction {
   razorpay_transfer_id: string | null;
   amount: number;
   status: EscrowStatus;
+  created_at: string;
+}
+
+/**
+ * A second captured payment for an already-funded milestone. Refunded
+ * automatically, or flagged `needs_review` for an admin.
+ */
+export interface DuplicatePayment {
+  id: string;
+  milestone_id: string;
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  amount_paise: number;
+  status: "pending" | "refunded" | "needs_review";
+  razorpay_refund_id: string | null;
+  note: string | null;
   created_at: string;
 }
 

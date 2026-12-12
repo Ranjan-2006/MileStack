@@ -88,14 +88,20 @@ export async function POST(request: Request) {
 
     if (!result.ok) {
       if (result.duplicatePayment) {
-        console.error("[razorpay/webhook] captured payment needs reconciliation:", {
-          milestoneId,
-          orderId,
-          paymentId,
-        });
+        // The extra capture was refunded automatically, or flagged for an
+        // admin when that refund failed. Acknowledge either way: retrying the
+        // webhook cannot change the outcome.
+        if (!result.duplicateRefunded) {
+          console.error("[razorpay/webhook] extra captured payment needs review:", {
+            milestoneId,
+            orderId,
+            paymentId,
+          });
+        }
         return NextResponse.json({
           ok: true,
           duplicatePayment: true,
+          duplicateRefunded: result.duplicateRefunded,
           error: result.error,
         });
       }

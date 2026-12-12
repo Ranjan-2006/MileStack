@@ -179,6 +179,14 @@ export default async function DisputeResolutionPage({
   });
 
   const escrow = escrowResult.data;
+
+  // Extra captured payments: refunded automatically, or flagged needs_review.
+  const { data: duplicateRows } = await supabase
+    .from("duplicate_payments")
+    .select("id, status, amount_paise, razorpay_payment_id, razorpay_refund_id, note")
+    .eq("milestone_id", milestone.id)
+    .order("created_at", { ascending: false });
+  const duplicates = duplicateRows ?? [];
   const prUrl =
     prMeta?.url ??
     (gh
@@ -428,6 +436,25 @@ export default async function DisputeResolutionPage({
                 {escrow.razorpay_refund_id && <> · refund {escrow.razorpay_refund_id}</>}
               </div>
             )}
+
+            {duplicates.map((duplicate) => (
+              <div
+                key={duplicate.id}
+                className="mt-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-foreground/85"
+              >
+                Extra payment:{" "}
+                <span className="font-medium">{duplicate.status}</span>
+                {" · "}
+                {formatINR(Number(duplicate.amount_paise) / 100)}
+                {duplicate.razorpay_payment_id && (
+                  <> · payment {duplicate.razorpay_payment_id}</>
+                )}
+                {duplicate.razorpay_refund_id && (
+                  <> · refund {duplicate.razorpay_refund_id}</>
+                )}
+                {duplicate.note && <> · {duplicate.note}</>}
+              </div>
+            ))}
           </InspectionPanel>
         </div>
       </section>

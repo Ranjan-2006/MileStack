@@ -320,12 +320,50 @@ export async function submitMilestoneForReview(
  * failed payout leaves the milestone in review for the cron to retry.
  * Without that env (local dev), falls back to the plain RLS release so the
  * escrow state machine still works end-to-end minus the money movement.
+ *
+ * Caller check: only the project's client may release. The payout executor
+ * uses the service role, which bypasses RLS, so the membership test must
+ * happen here first — otherwise any signed-in user who learns a milestone
+ * id could move escrow money.
  */
 export async function releaseMilestone(
   milestoneId: string
 ): Promise<ActionResult<Milestone>> {
   if (!isSupabaseConfigured()) {
     return { data: null, error: NOT_CONFIGURED_ERROR };
+  }
+
+  const { supabase, user } = await requireUser();
+  if (!user) return { data: null, error: "Not authenticated. Sign in first." };
+
+  // RLS hides milestones the caller cannot see, so a missing row means
+  // "not found or not yours" — never reveal which.
+  const { data: milestone, error: loadError } = await supabase
+    .from("milestones")
+    .select("id, project_id")
+    .eq("id", milestoneId)
+    .maybeSingle();
+  if (loadError) return { data: null, error: loadError.message };
+  if (!milestone) {
+    return { data: null, error: "Milestone not found or access denied." };
+  }
+
+  const { data: project, error: projectError } = await supabase
+    .from("projects")
+    .select("client_id")
+    .eq("id", milestone.project_id)
+    .maybeSingle();
+  if (projectError) return { data: null, error: projectError.message };
+  if (!project) {
+    return { data: null, error: "Project not found or access denied." };
+  }
+
+  if (project.client_id !== user.id) {
+    return {
+      data: null,
+      error:
+        "Only the client on this project can release funds. Freelancers cannot release their own milestones.",
+    };
   }
 
   if (isServiceRoleConfigured() && isRazorpayConfigured()) {
@@ -345,9 +383,6 @@ export async function releaseMilestone(
         "Payout is not configured. Set the Supabase service role and Razorpay credentials before releasing escrow.",
     };
   }
-
-  const { supabase, user } = await requireUser();
-  if (!user) return { data: null, error: "Not authenticated. Sign in first." };
 
   const { data, error } = await supabase
     .from("milestones")

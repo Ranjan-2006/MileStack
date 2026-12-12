@@ -100,8 +100,13 @@ export async function POST(request: Request) {
     });
 
     if (!result.ok) {
+      // A duplicate capture is reported with whether the money went back.
       return NextResponse.json(
-        { error: result.error, duplicatePayment: result.duplicatePayment },
+        {
+          error: result.error,
+          duplicatePayment: result.duplicatePayment,
+          duplicateRefunded: result.duplicateRefunded,
+        },
         { status: result.duplicatePayment ? 409 : 400 }
       );
     }
