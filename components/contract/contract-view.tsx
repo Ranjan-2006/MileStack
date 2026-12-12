@@ -1,4 +1,5 @@
 import { CheckCircle2, ExternalLink, FileSignature, Lock, ShieldCheck, Wallet, Zap } from "lucide-react";
+import Image from "next/image";
 
 import { signOut } from "@/app/actions/auth";
 import { RoleMismatchNotice } from "@/components/auth/role-mismatch-notice";
@@ -268,9 +269,18 @@ export function ContractView({
           <header className="bg-primary px-6 py-7 text-primary-foreground sm:px-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/60">
-                  MileStack · Service agreement
-                </p>
+                <div className="flex items-center gap-2">
+                  <Image
+                    src="/logo-mark.png"
+                    alt=""
+                    width={28}
+                    height={28}
+                    className="h-7 w-7 rounded-lg object-cover"
+                  />
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/60">
+                    MileStack · Service agreement
+                  </p>
+                </div>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-primary-foreground sm:text-3xl">
                   {project.title}
                 </h1>

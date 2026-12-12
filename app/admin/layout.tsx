@@ -1,6 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 
 import { signOut } from "@/app/actions/auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -57,9 +58,13 @@ export default async function AdminLayout({
       <header className="sticky top-0 z-50 border-b border-primary-foreground/10 bg-primary text-primary-foreground shadow-sm">
         <div className="container flex h-16 items-center justify-between gap-4">
           <Link href="/admin" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary-foreground/15">
-              <ShieldCheck className="h-4 w-4" aria-hidden />
-            </span>
+            <Image
+              src="/logo-mark.png"
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-lg object-cover ring-1 ring-primary-foreground/20"
+            />
             <span className="text-lg tracking-tight">
               MileStack<span className="text-primary-foreground/60">.admin</span>
             </span>

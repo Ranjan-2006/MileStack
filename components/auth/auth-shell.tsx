@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Lock } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 
@@ -22,9 +22,13 @@ export function AuthShell({
     <main className="min-h-[calc(100vh-4rem)] bg-background">
       <div className="container flex flex-col items-center justify-center py-14">
         <Link href="/" className="mb-8 flex items-center gap-2 text-primary">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Lock className="h-5 w-5" aria-hidden />
-          </span>
+          <Image
+            src="/logo-mark.png"
+            alt=""
+            width={40}
+            height={40}
+            className="h-10 w-10 rounded-xl object-cover ring-1 ring-primary/15"
+          />
           <span className="text-xl font-semibold tracking-tight">
             MileStack<span className="text-primary/60">.dev</span>
           </span>

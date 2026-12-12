@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Lock, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 
 import { signOut } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -32,9 +33,13 @@ export function DashboardHeader({
       <div className="container flex h-16 items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link href="/dashboard" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary-foreground/15">
-              <Lock className="h-4 w-4" aria-hidden />
-            </span>
+            <Image
+              src="/logo-mark.png"
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-lg object-cover ring-1 ring-primary-foreground/20"
+            />
             <span className="text-lg tracking-tight">
               MileStack<span className="text-primary-foreground/60">.dev</span>
             </span>
