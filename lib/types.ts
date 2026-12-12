@@ -51,6 +51,7 @@ export interface Milestone {
   github_repo_owner: string | null;
   github_repo_name: string | null;
   github_pr_number: number | null;
+  github_installation_id: number | null;
   figma_file_key: string | null;
   submitted_at: string | null;
   auto_release_deadline: string | null;

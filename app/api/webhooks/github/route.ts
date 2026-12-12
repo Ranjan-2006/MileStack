@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { GITHUB_REVIEW_WINDOW_MS } from "@/lib/github";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   SERVICE_ROLE_NOT_CONFIGURED_ERROR,
@@ -15,11 +16,12 @@ export const runtime = "nodejs";
 /**
  * POST /api/webhooks/github — automated delivery gate for GitHub PRs.
  *
- * Configure a repository webhook (or GitHub App) with:
+ * Configure the GitHub App webhook (once for the App) with:
  *   Payload URL:  https://YOUR_APP/api/webhooks/github
  *   Content type: application/json
  *   Secret:       same value as GITHUB_WEBHOOK_SECRET
  *   Events:       Pull requests
+ * Then install the App on each repository used by a GitHub milestone.
  *
  * When a PR targeting the milestone's repo merges, the matching funded
  * milestone flips to ready_for_review and starts its auto-release countdown —
@@ -30,8 +32,6 @@ export const runtime = "nodejs";
  * Signature: X-Hub-Signature-256 = `sha256=<HMAC(raw body, secret)>`,
  * compared in constant time. Unverified payloads are rejected with 401.
  */
-
-const RELEASE_DEADLINE_DAYS = 7;
 
 function verifySignature(rawBody: string, header: string | null): boolean {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -46,13 +46,35 @@ function verifySignature(rawBody: string, header: string | null): boolean {
 interface PullRequestEvent {
   action?: string;
   number?: number;
+  installation?: { id?: number };
   pull_request?: {
     number?: number;
     merged?: boolean;
-    base?: { repo?: { name?: string; owner?: { login?: string } } };
+    base?: { repo?: GitHubRepository };
     head?: { repo?: { name?: string; owner?: { login?: string } } };
   };
-  repository?: { name?: string; owner?: { login?: string } };
+  repository?: GitHubRepository;
+}
+
+interface GitHubRepository {
+  full_name?: string;
+  name?: string;
+  owner?: { login?: string };
+}
+
+function getRepositoryParts(
+  repository?: GitHubRepository
+): { owner: string; name: string } | null {
+  if (!repository) return null;
+
+  const [fullOwner, fullName, ...extra] = (repository.full_name ?? "").split("/");
+  if (fullOwner && fullName && extra.length === 0) {
+    return { owner: fullOwner, name: fullName };
+  }
+
+  const owner = repository.owner?.login;
+  const name = repository.name;
+  return owner && name ? { owner, name } : null;
 }
 
 export async function POST(request: Request) {
@@ -104,44 +126,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Malformed JSON." }, { status: 400 });
   }
 
-  const merged = payload.pull_request?.merged === true;
-  const action = payload.action ?? "";
-  if (action !== "closed" || !merged) {
-    return NextResponse.json({
-      ok: true,
-      ignored: `pull_request ${action}${merged ? "" : " (not merged)"}`,
-    });
-  }
-
   // The PR's base repo + number identify the milestone's verification target.
-  const repoName =
-    payload.pull_request?.base?.repo?.name ?? payload.repository?.name ?? "";
-  const owner =
-    payload.pull_request?.base?.repo?.owner?.login ??
-    payload.repository?.owner?.login ??
-    "";
+  const targetRepo =
+    getRepositoryParts(payload.pull_request?.base?.repo) ??
+    getRepositoryParts(payload.repository);
   const number =
-    typeof payload.pull_request?.number === "number"
+    typeof payload.pull_request?.number === "number" &&
+    Number.isInteger(payload.pull_request.number) &&
+    payload.pull_request.number > 0
       ? payload.pull_request.number
       : null;
 
-  if (!repoName || !owner || !number) {
+  if (!targetRepo || !number) {
     return NextResponse.json(
       { ok: true, ignored: "missing repo or PR number in payload" },
       { status: 200 }
     );
   }
 
+  const installationId = payload.installation?.id;
+  if (
+    installationId !== undefined &&
+    (!Number.isSafeInteger(installationId) || installationId < 1)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid GitHub App installation ID." },
+      { status: 400 }
+    );
+  }
+
   const supabase = createAdminClient();
 
-  // Candidate milestones: same PR number + GitHub verification. Owner/name are
-  // compared case-insensitively in JS (avoids ilike's `_` wildcard matching).
+  // Match by PR number, then compare owner/name case-insensitively in JS
+  // (avoids ilike's `_` wildcard matching).
   const { data, error } = await supabase
     .from("milestones")
     .select("id, github_repo_owner, github_repo_name, status")
     .eq("verification_type", "github_pr")
-    .eq("github_pr_number", number)
-    .eq("status", "funded_in_escrow");
+    .eq("github_pr_number", number);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -149,21 +171,48 @@ export async function POST(request: Request) {
 
   const matches = (data ?? []).filter(
     (m) =>
-      (m.github_repo_owner ?? "").toLowerCase() === owner.toLowerCase() &&
-      (m.github_repo_name ?? "").toLowerCase() === repoName.toLowerCase()
+      (m.github_repo_owner ?? "").toLowerCase() ===
+        targetRepo.owner.toLowerCase() &&
+      (m.github_repo_name ?? "").toLowerCase() ===
+        targetRepo.name.toLowerCase()
   );
 
   if (matches.length === 0) {
     return NextResponse.json({
       ok: true,
       matched: 0,
-      note: "No funded milestone is waiting on this pull request.",
+      note: "No milestone is configured for this pull request.",
     });
   }
 
-  const deadline = new Date(
-    Date.now() + RELEASE_DEADLINE_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
+  if (installationId !== undefined) {
+    const { error: installationError } = await supabase
+      .from("milestones")
+      .update({ github_installation_id: installationId })
+      .in(
+        "id",
+        matches.map((m) => m.id)
+      );
+    if (installationError) {
+      return NextResponse.json(
+        { error: installationError.message },
+        { status: 500 }
+      );
+    }
+  }
+
+  const merged = payload.pull_request?.merged === true;
+  const action = payload.action ?? "";
+  if (action !== "closed" || !merged) {
+    return NextResponse.json({
+      ok: true,
+      matched: matches.length,
+      installationStored: installationId !== undefined,
+      ignored: `pull_request ${action}${merged ? "" : " (not merged)"}`,
+    });
+  }
+
+  const deadline = new Date(Date.now() + GITHUB_REVIEW_WINDOW_MS).toISOString();
 
   // Status-guarded flip: only funded_in_escrow can move (idempotent if the
   // webhook is redelivered).
@@ -189,6 +238,7 @@ export async function POST(request: Request) {
     ok: true,
     matched: matches.length,
     updated: (updated ?? []).map((m) => m.id),
-    autoReleaseDeadline: deadline,
+    installationStored: installationId !== undefined,
+    autoReleaseDeadline: updated?.length ? deadline : undefined,
   });
 }

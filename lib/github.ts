@@ -1,4 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, sign as signRsa, timingSafeEqual } from "node:crypto";
+
+export const GITHUB_REVIEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * GitHub helpers for the dispute-resolution interface.
@@ -8,9 +10,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * files, parsed into hunks so the admin page can render a true side-by-side
  * view (before | after) without a diff library.
  *
- * Auth: optional GITHUB_TOKEN (classic PAT with repo read scope). Without it
- * public repos still work (60 req/h rate limit per IP); private repos return
- * a friendly error from fetchPrDiff.
+ * PR checks use a GitHub App installation token when a webhook has recorded
+ * the installation ID. Public repos can fall back to unauthenticated access;
+ * GITHUB_TOKEN remains optional for legacy/private-repo diff reads.
  */
 
 export function verifyGitHubSignature(rawBody: string, header: string | null) {
@@ -25,16 +27,90 @@ export function verifyGitHubSignature(rawBody: string, header: string | null) {
 
 const GITHUB_API = "https://api.github.com";
 
-function githubHeaders(): Record<string, string> {
+function githubHeaders(token = process.env.GITHUB_TOKEN): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "milestack-dispute-view",
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   return headers;
+}
+
+function createGitHubAppJwt(): string {
+  const appId = process.env.GITHUB_APP_ID;
+  const configuredPrivateKey = process.env.GITHUB_APP_PRIVATE_KEY;
+  if (!appId || !configuredPrivateKey) {
+    throw new Error(
+      "GitHub App authentication needs GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY."
+    );
+  }
+
+  const privateKey = configuredPrivateKey.replace(/\\n/g, "\n");
+  const now = Math.floor(Date.now() / 1000);
+  const encodedHeader = Buffer.from(
+    JSON.stringify({ alg: "RS256", typ: "JWT" })
+  ).toString("base64url");
+  const encodedPayload = Buffer.from(
+    JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: appId })
+  ).toString("base64url");
+  const unsignedToken = `${encodedHeader}.${encodedPayload}`;
+
+  try {
+    const signature = signRsa(
+      "RSA-SHA256",
+      Buffer.from(unsignedToken),
+      privateKey
+    ).toString("base64url");
+    return `${unsignedToken}.${signature}`;
+  } catch (error) {
+    throw new Error(
+      `Could not sign a GitHub App JWT: ${
+        error instanceof Error ? error.message : "invalid private key"
+      }`
+    );
+  }
+}
+
+async function createInstallationToken(installationId: number): Promise<string> {
+  if (!Number.isSafeInteger(installationId) || installationId < 1) {
+    throw new Error("The stored GitHub App installation ID is invalid.");
+  }
+
+  const response = await fetch(
+    `${GITHUB_API}/app/installations/${installationId}/access_tokens`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${createGitHubAppJwt()}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "milestack-github-app",
+      },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    const details = (await response.text()).slice(0, 300);
+    throw new Error(
+      `GitHub App could not create an installation token (${response.status})${
+        details ? `: ${details}` : "."
+      }`
+    );
+  }
+
+  let payload: { token?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("GitHub returned an invalid installation-token response.");
+  }
+  if (typeof payload.token !== "string" || !payload.token) {
+    throw new Error("GitHub did not return an installation access token.");
+  }
+  return payload.token;
 }
 
 export interface PullRequestMeta {
@@ -57,13 +133,19 @@ export async function fetchPullRequestMeta(input: {
   owner: string;
   repo: string;
   number: number;
+  installationId?: number | null;
 }): Promise<PullRequestMeta | null> {
+  const token =
+    input.installationId == null
+      ? process.env.GITHUB_TOKEN
+      : await createInstallationToken(input.installationId);
+
   try {
     const res = await fetch(
       `${GITHUB_API}/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(
         input.repo
       )}/pulls/${input.number}`,
-      { headers: githubHeaders(), cache: "no-store" }
+      { headers: githubHeaders(token), cache: "no-store" }
     );
     if (!res.ok) return null;
     const pr = await res.json();

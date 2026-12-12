@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 
-import { fetchPullRequestMeta } from "@/lib/github";
+import {
+  fetchPullRequestMeta,
+  GITHUB_REVIEW_WINDOW_MS,
+} from "@/lib/github";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { releaseAndPayout } from "@/lib/payouts";
 import { createClient } from "@/lib/supabase/server";
@@ -12,7 +15,10 @@ import {
   isServiceRoleConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase/env";
-import { isRazorpayConfigured } from "@/lib/razorpay";
+import {
+  RAZORPAY_NOT_CONFIGURED_ERROR,
+  isRazorpayConfigured,
+} from "@/lib/razorpay";
 import {
   parseFigmaFileKey,
   parseGithubPrInput,
@@ -366,42 +372,21 @@ export async function releaseMilestone(
     };
   }
 
-  if (isServiceRoleConfigured() && isRazorpayConfigured()) {
-    const result = await releaseAndPayout(milestoneId);
-    revalidatePath("/dashboard");
-    if (!result.ok) return { data: null, error: result.error ?? "Payout failed." };
-    return {
-      data: { id: milestoneId, status: result.status } as Milestone,
-      error: null,
-    };
+  if (!isServiceRoleConfigured()) {
+    return { data: null, error: SERVICE_ROLE_NOT_CONFIGURED_ERROR };
+  }
+  if (!isRazorpayConfigured()) {
+    return { data: null, error: RAZORPAY_NOT_CONFIGURED_ERROR };
   }
 
-  if (process.env.NODE_ENV === "production") {
-    return {
-      data: null,
-      error:
-        "Payout is not configured. Set the Supabase service role and Razorpay credentials before releasing escrow.",
-    };
-  }
-
-  const { data, error } = await supabase
-    .from("milestones")
-    .update({ status: "released" })
-    .eq("id", milestoneId)
-    .eq("status", "ready_for_review")
-    .select()
-    .maybeSingle();
-
-  if (error) return { data: null, error: error.message };
-  if (!data) {
-    return {
-      data: null,
-      error: "Milestone not found, not ready for review, or access denied.",
-    };
-  }
+  const result = await releaseAndPayout(milestoneId);
+  if (!result.ok) return { data: null, error: result.error ?? "Payout failed." };
 
   revalidatePath("/dashboard");
-  return { data: data as Milestone, error: null };
+  return {
+    data: { id: milestoneId, status: result.status } as Milestone,
+    error: null,
+  };
 }
 
 /**
@@ -439,7 +424,7 @@ export async function checkGithubPr(
   const { data: milestone, error: loadError } = await supabase
     .from("milestones")
     .select(
-      "id, project_id, status, verification_type, github_repo_owner, github_repo_name, github_pr_number"
+      "id, project_id, status, verification_type, github_repo_owner, github_repo_name, github_pr_number, github_installation_id"
     )
     .eq("id", milestoneId)
     .maybeSingle();
@@ -465,16 +450,28 @@ export async function checkGithubPr(
     };
   }
 
-  const meta = await fetchPullRequestMeta({
-    owner: milestone.github_repo_owner,
-    repo: milestone.github_repo_name,
-    number: milestone.github_pr_number,
-  });
+  let meta;
+  try {
+    meta = await fetchPullRequestMeta({
+      owner: milestone.github_repo_owner,
+      repo: milestone.github_repo_name,
+      number: milestone.github_pr_number,
+      installationId: milestone.github_installation_id,
+    });
+  } catch (error) {
+    return {
+      data: null,
+      error:
+        error instanceof Error
+          ? error.message
+          : "GitHub App authentication failed.",
+    };
+  }
   if (!meta) {
     return {
       data: null,
       error:
-        "Could not reach GitHub for that pull request — check the owner/repo/PR number, or try again later (private repos need GITHUB_TOKEN).",
+        "GitHub could not read this pull request. Check the repository and PR, ensure the GitHub App is installed with Pull requests: read access, or use a token for a private repo without an installation ID.",
     };
   }
 
@@ -496,9 +493,7 @@ export async function checkGithubPr(
     return { data: null, error: SERVICE_ROLE_NOT_CONFIGURED_ERROR };
   }
   const admin = createAdminClient();
-  const deadline = new Date(
-    Date.now() + 7 * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const deadline = new Date(Date.now() + GITHUB_REVIEW_WINDOW_MS).toISOString();
   const { data: updated, error: updateError } = await admin
     .from("milestones")
     .update({

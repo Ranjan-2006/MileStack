@@ -123,9 +123,22 @@ export async function releaseAndPayout(
   if (loadError) return { ok: false, error: loadError.message };
   if (!milestone) return { ok: false, error: "Milestone not found." };
 
-  // Already released (idempotent success — webhook + cron can both land here).
+  // Already released after a recorded transfer is an idempotent success.
   if (milestone.status === "released") {
-    return { ok: true, status: "released" };
+    const escrow = await latestEscrowTx(supabase, milestone.id);
+    if (!escrow?.razorpay_transfer_id) {
+      return {
+        ok: false,
+        error:
+          "This milestone is marked released without a recorded Razorpay Route transfer. Reconcile it before retrying.",
+      };
+    }
+    return {
+      ok: true,
+      status: "released",
+      payout: "transferred",
+      transferId: escrow.razorpay_transfer_id,
+    };
   }
   if (milestone.status !== fromStatus) {
     return {
@@ -153,36 +166,24 @@ export async function releaseAndPayout(
 
   const amountPaise = Math.round(Number(milestone.amount) * 100);
 
-  // No captured payment on record (legacy rows / unfunded fixtures) —
-  // release without a transfer so the escrow state machine still completes.
+  // Never report a release when there is no captured payment to transfer.
   if (!escrow?.razorpay_payment_id) {
-    const { data: updated, error: updateError } = await supabase
-      .from("milestones")
-      .update({ status: "released" satisfies MilestoneStatus })
-      .eq("id", milestone.id)
-      .eq("status", fromStatus)
-      .select("status")
-      .maybeSingle();
-    if (updateError) return { ok: false, error: updateError.message };
-    if (fromStatus === "disputed") {
-      await unfreezeProject(supabase, milestone.project_id);
-    } else {
-      await markProjectCompleted(supabase, milestone.project_id);
-    }
-    return updated
-      ? { ok: true, status: "released", payout: "skipped_no_payment" }
-      : { ok: false, error: "Milestone was released concurrently." };
+    return {
+      ok: false,
+      error:
+        "No captured Razorpay payment is recorded for this milestone. It cannot be released.",
+    };
   }
 
   if (escrow.razorpay_transfer_id) {
     // Transfer already happened earlier (retry path) — finish the bookkeeping.
-    await finalizeRelease(
+    const finalized = await finalizeRelease(
       supabase,
       milestone.id,
       milestone.project_id,
-      escrow.razorpay_transfer_id,
       fromStatus
     );
+    if (!finalized.ok) return { ok: false, error: finalized.error };
     return {
       ok: true,
       status: "released",
@@ -223,21 +224,32 @@ export async function releaseAndPayout(
     });
 
     // 3) Bookkeeping — record the transfer id, then flip status.
-    await supabase
+    const { error: transactionError } = await supabase
       .from("escrow_transactions")
       .update({
         razorpay_transfer_id: transfer.id as string,
         status: "released" as const,
       })
       .eq("id", escrow.id);
+    if (transactionError) {
+      return {
+        ok: false,
+        error: `Razorpay transferred the funds, but the transfer record could not be saved: ${transactionError.message}. Retry safely.`,
+      };
+    }
 
-    await finalizeRelease(
+    const finalized = await finalizeRelease(
       supabase,
       milestone.id,
       milestone.project_id,
-      transfer.id as string,
       fromStatus
     );
+    if (!finalized.ok) {
+      return {
+        ok: false,
+        error: `Razorpay transferred the funds, but the milestone could not be marked released: ${finalized.error}. Retry safely.`,
+      };
+    }
 
     return {
       ok: true,
@@ -264,18 +276,35 @@ async function finalizeRelease(
   supabase: ReturnType<typeof createAdminClient>,
   milestoneId: string,
   projectId: string,
-  _transferId: string,
   fromStatus: MilestoneStatus = "ready_for_review"
-) {
-  await supabase
+): Promise<{ ok: boolean; error?: string }> {
+  const { data: updated, error: updateError } = await supabase
     .from("milestones")
     .update({ status: "released" satisfies MilestoneStatus })
     .eq("id", milestoneId)
-    .eq("status", fromStatus);
+    .eq("status", fromStatus)
+    .select("id")
+    .maybeSingle();
+  if (updateError) return { ok: false, error: updateError.message };
+
+  if (!updated) {
+    const { data: current, error: loadError } = await supabase
+      .from("milestones")
+      .select("status")
+      .eq("id", milestoneId)
+      .maybeSingle();
+    if (loadError) return { ok: false, error: loadError.message };
+    if (current?.status !== "released") {
+      return {
+        ok: false,
+        error: "Milestone status changed before the payout could be finalized.",
+      };
+    }
+  }
 
   if (fromStatus === "disputed") {
     await unfreezeProject(supabase, projectId);
-    return;
+    return { ok: true };
   }
 
   const { data: remaining } = await supabase
@@ -291,6 +320,7 @@ async function finalizeRelease(
       .eq("id", projectId)
       .neq("status", "completed");
   }
+  return { ok: true };
 }
 
 /**

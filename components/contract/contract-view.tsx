@@ -166,7 +166,7 @@ function MilestoneVerificationNote({ milestone }: { milestone: Milestone }) {
         <span>
           {merged
             ? "PR merged — awaiting client approval."
-            : "Waiting for the pull request to merge — releases automatically once merged."}
+            : "Waiting for the pull request to merge — then the client reviews and approves release."}
         </span>
         <a
           href={prUrl}

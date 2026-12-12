@@ -64,7 +64,10 @@ function VerificationLine({ milestone }: { milestone: Milestone }) {
         : null;
     return (
       <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <span>Waiting for PR merge — releases automatically once merged.</span>
+        <span>
+          Waiting for PR merge — then client review; release on approval or via
+          the configured 7-day auto-release.
+        </span>
         {url && (
           <a
             href={url}
