@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BadgeCheck,
   CheckCircle2,
   Figma,
   GitPullRequest,
@@ -16,16 +17,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 const STEPS = [
   {
     number: "01",
+    icon: Lock,
     title: "Commit & post",
     text: "The client creates a project, defines milestones, and funds the work through Razorpay escrow.",
   },
   {
     number: "02",
+    icon: GitPullRequest,
     title: "Work & verify",
     text: "The freelancer delivers each milestone and submits work for review, such as a pull request or design file.",
   },
   {
     number: "03",
+    icon: BadgeCheck,
     title: "Approve & release",
     text: "The client reviews the submission. Approved milestone funds are released through the configured payment flow.",
   },
@@ -108,10 +112,10 @@ export default function HomePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5 p-6">
-            {STEPS.map((step, index) => (
+            {STEPS.map((step) => (
               <div key={step.number} className="flex gap-4">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary/20 font-serif font-bold text-primary">
-                  {index === 0 ? <Lock className="h-4 w-4" aria-hidden /> : step.number}
+                  <step.icon className="h-4 w-4" aria-hidden />
                 </span>
                 <div>
                   <p className="font-semibold text-primary">{step.title}</p>
