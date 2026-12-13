@@ -161,8 +161,8 @@ export default function HomePage() {
             to follow. Clients commit funds against defined milestones. Freelancers
             deliver the work and submit it for verification. Once the client
             approves a milestone, its funds can move through the release flow.
-            Project accounts and records are powered by Supabase, with Razorpay
-            used for payment processing.
+            Your project history stays in one place, and payment stays inside the
+            platform until a milestone is approved.
           </p>
           <Button className="cta-lift mt-6" variant="outline" asChild>
             <Link href="/#how-it-works">See how it works</Link>
