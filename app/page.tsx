@@ -18,7 +18,7 @@ const STEPS = [
     number: "01",
     icon: Lock,
     title: "Commit & post",
-    text: "The client creates a project, defines milestones, and funds the work through Razorpay escrow.",
+    text: "The client creates a project, defines milestones, and funds the work up front.",
   },
   {
     number: "02",
@@ -48,7 +48,7 @@ const FEATURES = [
   {
     icon: Lock,
     title: "A clear payment flow",
-    text: "Razorpay handles payment processing while Supabase powers accounts and project data.",
+    text: "Your payment is held until you approve the milestone, then released to the freelancer.",
   },
 ];
 
