@@ -3,7 +3,6 @@ import {
   ArrowRight,
   BadgeCheck,
   CheckCircle2,
-  Figma,
   GitPullRequest,
   Lock,
   ShieldCheck,
@@ -149,8 +148,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="about" className="container grid gap-10 py-20 md:grid-cols-[1.2fr_0.8fr] md:items-center">
-        <div>
+      <section id="about" className="container py-20">
+        <div className="max-w-3xl">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary/65">
             About us
           </p>
@@ -169,28 +168,6 @@ export default function HomePage() {
             <Link href="/#how-it-works">See how it works</Link>
           </Button>
         </div>
-        <Card className="border-primary/15 bg-[#f6ebd9]">
-          <CardHeader>
-            <CardTitle className="font-serif text-2xl">Built around real work</CardTitle>
-            <CardDescription>
-              A shared record keeps the project conversation grounded in deliverables.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
-              <p className="text-sm leading-6">Supabase manages authentication and project data.</p>
-            </div>
-            <div className="flex items-start gap-3">
-              <Figma className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
-              <p className="text-sm leading-6">Milestones can include submissions such as code or design work.</p>
-            </div>
-            <div className="flex items-start gap-3">
-              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
-              <p className="text-sm leading-6">Razorpay provides the configured payment integration.</p>
-            </div>
-          </CardContent>
-        </Card>
       </section>
 
       <section id="escrow-flow" className="container pb-20">
