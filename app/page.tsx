@@ -68,12 +68,26 @@ export default function HomePage() {
             then release funds when the client approves.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button size="lg" variant="accent" asChild>
+            <Button
+              size="lg"
+              variant="accent"
+              asChild
+              className="cta-lift group hover:bg-accent/90"
+            >
               <Link href="/dashboard/client?intent=create">
-                Post a project <ArrowRight aria-hidden />
+                Post a project
+                <ArrowRight
+                  aria-hidden
+                  className="transition-transform duration-200 group-hover:translate-x-1"
+                />
               </Link>
             </Button>
-            <Button size="lg" variant="outline" asChild>
+            <Button
+              size="lg"
+              variant="outline"
+              asChild
+              className="cta-lift hover:border-primary/60 hover:bg-primary/10"
+            >
               <Link href="/dashboard/freelancer?intent=join">
                 Join as a freelancer
               </Link>
@@ -147,7 +161,7 @@ export default function HomePage() {
             Project accounts and records are powered by Supabase, with Razorpay
             used for payment processing.
           </p>
-          <Button className="mt-6" variant="outline" asChild>
+          <Button className="cta-lift mt-6" variant="outline" asChild>
             <Link href="/#how-it-works">See how it works</Link>
           </Button>
         </div>
@@ -203,7 +217,7 @@ export default function HomePage() {
                 Post a project or join a project as a freelancer.
               </p>
             </div>
-            <Button size="lg" variant="accent" className="shrink-0" asChild>
+            <Button size="lg" variant="accent" className="cta-lift shrink-0" asChild>
               <Link href="/dashboard/client?intent=create">
                 Post a project <ArrowRight aria-hidden />
               </Link>

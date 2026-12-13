@@ -57,7 +57,7 @@ export async function Navbar() {
               </Link>
               <Link
                 href="/auth/signup"
-                className="rounded-full bg-[#451b2b] px-4 py-2 text-sm font-semibold text-[#f6ebd9] transition hover:bg-[#5d263a]"
+                className="cta-lift rounded-full bg-[#451b2b] px-4 py-2 text-sm font-semibold text-[#f6ebd9] hover:bg-[#5d263a]"
               >
                 Sign up
               </Link>

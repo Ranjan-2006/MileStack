@@ -136,7 +136,7 @@ export default async function ClientDashboardPage({
             Post milestone-based projects, review delivered work, and approve release.
           </p>
         </div>
-        <Button size="lg" variant="accent" asChild>
+        <Button size="lg" variant="accent" className="cta-lift" asChild>
           <Link href={isCreatingProject ? "/dashboard/client" : "/dashboard/client?intent=create"}>
             {isCreatingProject ? "Close project form" : "Post a project"}
           </Link>
@@ -228,7 +228,7 @@ export default async function ClientDashboardPage({
                 invitation. Your real Supabase projects will appear here.
               </p>
               {!isCreatingProject && (
-                <Button variant="accent" asChild>
+                <Button variant="accent" className="cta-lift" asChild>
                   <Link href="/dashboard/client?intent=create">Create a project</Link>
                 </Button>
               )}

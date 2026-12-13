@@ -116,7 +116,7 @@ export default async function FreelancerDashboardPage({
             Your assigned and invited projects, submissions, and escrow milestones.
           </p>
         </div>
-        <Button size="lg" variant="accent" asChild>
+        <Button size="lg" variant="accent" className="cta-lift" asChild>
           <Link href="/projects/new?role=freelancer">
             <FileSignature aria-hidden /> Create a project
           </Link>
@@ -184,7 +184,7 @@ export default async function FreelancerDashboardPage({
                 Create a milestone-based project and invite a client, or ask a
                 client to assign your registered account to their project.
               </p>
-              <Button variant="accent" asChild>
+              <Button variant="accent" className="cta-lift" asChild>
                 <Link href="/projects/new?role=freelancer">Create a project</Link>
               </Button>
             </CardContent>

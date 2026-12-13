@@ -67,3 +67,16 @@
     @apply text-primary;
   }
 }
+
+/*
+ * Main call-to-action buttons lift a little on hover.
+ * Kept outside @layer so it wins over the Button's own transition-colors.
+ */
+.cta-lift {
+  transition: all 200ms ease;
+}
+
+.cta-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
