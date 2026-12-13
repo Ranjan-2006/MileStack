@@ -86,7 +86,9 @@ export default function HomePage() {
             <Badge className="w-fit bg-[#f6ebd9]/15 text-[#f6ebd9] hover:bg-[#f6ebd9]/15">
               The MileStack loop
             </Badge>
-            <CardTitle className="pt-2 text-2xl">One shared project. Three clear steps.</CardTitle>
+            <CardTitle className="pt-2 text-2xl text-[#f6ebd9]">
+              One shared project. Three clear steps.
+            </CardTitle>
             <CardDescription className="text-[#f6ebd9]/70">
               From the first commitment to the final approval.
             </CardDescription>
