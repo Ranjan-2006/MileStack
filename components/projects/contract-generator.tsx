@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -77,6 +77,7 @@ const VERIFICATION_HINT: Record<VerificationType, string> = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PROJECT_DRAFT_STORAGE_KEY = "milestack:project-draft";
 
 /** Accent #F3A766 focus ring for every active input on this form. */
 const FIELD =
@@ -154,6 +155,68 @@ export function ContractGenerator({ role }: { role: UserRole }) {
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([
     emptyMilestone(),
   ]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("github") === "error") {
+      setError(
+        `GitHub setup failed: ${
+          params.get("github_error") ?? "could not complete the installation."
+        }`
+      );
+      params.delete("github");
+      params.delete("github_error");
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+      );
+      return;
+    }
+    if (params.get("open_github_picker") !== "1") return;
+    const storageKey = `${PROJECT_DRAFT_STORAGE_KEY}:${role}`;
+
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        const draft = JSON.parse(saved) as {
+          version?: number;
+          step?: number;
+          title?: string;
+          description?: string;
+          otherPartyEmail?: string;
+          totalAmount?: string;
+          milestones?: MilestoneDraft[];
+        };
+        if (draft.version === 1) {
+          if (typeof draft.title === "string") setTitle(draft.title);
+          if (typeof draft.description === "string")
+            setDescription(draft.description);
+          if (typeof draft.otherPartyEmail === "string")
+            setOtherPartyEmail(draft.otherPartyEmail);
+          if (typeof draft.totalAmount === "string")
+            setTotalAmount(draft.totalAmount);
+          if (Array.isArray(draft.milestones) && draft.milestones.length > 0) {
+            setMilestones(draft.milestones);
+          }
+          setStep(
+            typeof draft.step === "number"
+              ? Math.min(Math.max(draft.step, 0), STEPS.length - 1)
+              : 1
+          );
+        }
+      } else {
+        setStep(1);
+      }
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      setError(
+        "GitHub was connected, but the project draft could not be restored. Please check the milestone details."
+      );
+      setStep(1);
+    }
+  }, [role]);
 
   const total = parseFloat(totalAmount) || 0;
   const budgeted = milestones.reduce(
@@ -476,6 +539,28 @@ export function ContractGenerator({ role }: { role: UserRole }) {
                     <div className="md:col-span-2">
                       <GitHubRepositoryPicker
                         returnTo="/projects/new"
+                        onBeforeConnect={() => {
+                          try {
+                            sessionStorage.setItem(
+                              `${PROJECT_DRAFT_STORAGE_KEY}:${role}`,
+                              JSON.stringify({
+                                version: 1,
+                                step,
+                                title,
+                                description,
+                                otherPartyEmail,
+                                totalAmount,
+                                milestones,
+                              })
+                            );
+                            return true;
+                          } catch {
+                            setError(
+                              "Could not preserve your project draft for the GitHub redirect. Check browser storage and try again."
+                            );
+                            return false;
+                          }
+                        }}
                         onSelect={(repository) => {
                           patchMilestone(m.key, {
                             githubRepoOwner: repository.owner,

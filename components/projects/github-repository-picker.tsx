@@ -29,6 +29,7 @@ export interface SelectedGitHubRepository {
 
 interface GitHubRepositoryPickerProps {
   onSelect: (repository: SelectedGitHubRepository) => void;
+  onBeforeConnect?: () => boolean;
   returnTo?: "/projects/new" | "/dashboard" | "/dashboard/client" | "/dashboard/freelancer";
   triggerClassName?: string;
   buttonLabel?: string;
@@ -36,6 +37,7 @@ interface GitHubRepositoryPickerProps {
 
 export function GitHubRepositoryPicker({
   onSelect,
+  onBeforeConnect,
   returnTo = "/projects/new",
   triggerClassName,
   buttonLabel = "Select from GitHub",
@@ -78,6 +80,15 @@ export function GitHubRepositoryPicker({
     const params = new URLSearchParams(window.location.search);
     if (params.get("open_github_picker") === "1") {
       setOpen(true);
+      params.delete("open_github_picker");
+      params.delete("github");
+      params.delete("installation_id");
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+      );
     }
   }, []);
 
@@ -102,6 +113,7 @@ export function GitHubRepositoryPicker({
   }, [repositories, search]);
 
   function connect() {
+    if (onBeforeConnect && !onBeforeConnect()) return;
     window.location.href =
       `/api/github/connect?returnTo=${encodeURIComponent(returnTo)}`;
   }
