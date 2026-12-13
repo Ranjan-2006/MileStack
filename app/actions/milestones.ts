@@ -335,10 +335,10 @@ export async function updateMilestone(
  * Freelancer submits work: funded_in_escrow -> ready_for_review, stamping
  * submitted_at and (re)starting the auto-release window.
  *
- * Only manual_review milestones may be submitted by hand — GitHub PR and
- * Figma milestones flip through their automated checks (checkGithubPr /
- * /api/verify/figma), and the DB guard rejects anything else, so work can
- * never be certified past the verification the client funded.
+ * Only manual_review milestones may be submitted by hand — GitHub PR
+ * milestones flip through their automated check (checkGithubPr), and the DB
+ * guard rejects anything else, so work can never be certified past the
+ * verification the client funded.
  */
 export async function submitMilestoneForReview(
   milestoneId: string
