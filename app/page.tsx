@@ -178,10 +178,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="about" className="container py-20">
+      <section id="about-website" className="container scroll-mt-24 py-20">
         <div className="max-w-3xl">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary/65">
-            About us
+            About the website
           </p>
           <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight md:text-4xl">
             Freelance work, with fewer uncertainties.

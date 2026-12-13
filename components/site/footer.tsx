@@ -30,7 +30,8 @@ export function Footer() {
             Explore
           </h2>
           <ul className="mt-4 space-y-3 text-sm">
-            <li><Link href="/#about" className="hover:underline">About Us</Link></li>
+            <li><Link href="/about" className="hover:underline">About Us</Link></li>
+            <li><Link href="/#about-website" className="hover:underline">About the Website</Link></li>
             <li><Link href="/#how-it-works" className="hover:underline">How it works</Link></li>
             <li><Link href="/dashboard/client?intent=create" className="hover:underline">Post a project</Link></li>
             <li><Link href="/dashboard/freelancer?intent=join" className="hover:underline">Join as a freelancer</Link></li>

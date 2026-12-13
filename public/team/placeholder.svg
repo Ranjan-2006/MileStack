@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000" role="img" aria-label="Placeholder developer photo">
+  <rect width="800" height="1000" fill="#f2e3ce" />
+  <circle cx="400" cy="380" r="110" fill="#8d5a76" opacity="0.4" />
+  <path d="M215 1000c0-102 83-185 185-185s185 83 185 185z" fill="#8d5a76" opacity="0.4" />
+  <text x="400" y="945" text-anchor="middle" font-family="Georgia, serif" font-size="30" fill="#6A2C4A" opacity="0.55">Your photo here</text>
+</svg>

@@ -5,6 +5,9 @@ import { signOut } from "@/app/actions/auth";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
+const NAV_LINK =
+  "hidden text-sm font-medium text-[#451b2b]/75 hover:text-[#451b2b] sm:inline";
+
 export async function Navbar() {
   let authenticated = false;
 
@@ -33,11 +36,14 @@ export async function Navbar() {
         </Link>
 
         <div className="flex items-center gap-3 sm:gap-6">
-          <Link href="/#how-it-works" className="hidden text-sm font-medium text-[#451b2b]/75 hover:text-[#451b2b] sm:inline">
+          <Link href="/#how-it-works" className={NAV_LINK}>
             How it works
           </Link>
-          <Link href="/#about" className="hidden text-sm font-medium text-[#451b2b]/75 hover:text-[#451b2b] sm:inline">
-            About
+          <Link href="/#about-website" className={NAV_LINK}>
+            About the Website
+          </Link>
+          <Link href="/about" className={NAV_LINK}>
+            About Us
           </Link>
           {authenticated ? (
             <>

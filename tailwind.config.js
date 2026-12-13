@@ -22,6 +22,9 @@ const config = {
       screens: { "2xl": "1280px" },
     },
     extend: {
+      fontFamily: {
+        display: ["Cormorant Garamond", "Georgia", "Times New Roman", "serif"],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
