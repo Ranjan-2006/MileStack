@@ -28,7 +28,7 @@ const DEVELOPERS: {
   {
     name: "Omm Prakash Khilar",
     role: "Frontend Dev",
-    bio: "Built and Refined the frontend aesthetics to make it presentable and interactive",
+    bio: "Built and Refined the frontend to create a polished, visually appealing and interactive experience.",
     photo: "/team/Omm.jpeg",
     github: "https://github.com/OpKhilar",
     linkedin: "https://www.linkedin.com/in/opkhilar",
@@ -37,7 +37,7 @@ const DEVELOPERS: {
   {
     name: "Ranjan Kumar Sahoo",
     role: "Backend Dev",
-    bio: "Setup the Payment Inegration and Verification system",
+    bio: "Setup the Payment Integration and authentication system",
     photo: "/team/Ranjan.jpeg",
     github: "https://github.com/Ranjan-2006",
     linkedin: "https://www.linkedin.com/in/ranjan-kumar-sahoo-1580822b7?utm_source=share_via&utm_content=profile&utm_medium=member_android",
@@ -45,16 +45,16 @@ const DEVELOPERS: {
   },
   {
     name: "Ananya Ashoka",
-    role: "Backend Dev",
-    bio: "Worked as the backend and database aechitect.",
+    role: "Database Architect",
+    bio: "Worked as the backend and database architect.",
     photo: "/team/Ananya.jpeg",
     github: "https://github.com/AnanyaAshoka26",
     linkedin: "https://www.linkedin.com/in/ananya-ashoka-1358303a1",
-    email: "hello@milestack.dev",
+    email: "ashokaananya691@gmail.com",
   },
   {
     name: "Sonalika Priyadarshini Nayak",
-    role: "Frontend Dev",
+    role: "UI/UX Designer",
     bio: "Designed the UI/UX and setup the foundational frontend layout",
     photo: "/team/Sonalika.jpeg",
     github: "https://github.com/sonalikapriyadarshininayak",
@@ -63,12 +63,12 @@ const DEVELOPERS: {
   },
   {
     name: "Ashutosh Satpathy",
-    role: "Backend Dev",
+    role: "QA and DevOps",
     bio: "Contributed in QA and Deployment",
     photo: "/team/Ashutosh.jpeg",
     github: "https://github.com/ashutosh-07-xy",
     linkedin: "https://www.linkedin.com/in/ashutoshsatpathy",
-    email: "hello@milestack.dev",
+    email: "satpathyashutosh2025@gmail.com",
   },
 ];
 
@@ -81,10 +81,15 @@ function SocialLink({
   label: string;
   icon: LucideIcon;
 }) {
+  const isExternal = /^https?:\/\//.test(href);
+
   return (
     <a
       href={href}
       aria-label={label}
+      {...(isExternal
+        ? { target: "_blank", rel: "noopener noreferrer" }
+        : {})}
       className="flex h-9 w-9 items-center justify-center rounded-full border border-primary/20 text-primary/75 transition-colors hover:bg-primary hover:text-[#f6ebd9]"
     >
       <Icon className="h-4 w-4" aria-hidden />
