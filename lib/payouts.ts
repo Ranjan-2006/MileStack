@@ -206,7 +206,7 @@ export async function releaseAndPayout(
     const contact = await createRazorpayContact({
       name: freelancer.full_name || freelancer.email || "Freelancer",
       email: freelancer.email,
-      referenceId: `freelancer_${freelancer.id}`,
+      referenceId: `ms_${freelancer.id}`,
     });
     const fundAccount = await createRazorpayFundAccount({
       contactId: contact.id as string,
