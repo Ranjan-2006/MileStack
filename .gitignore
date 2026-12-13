@@ -22,7 +22,11 @@ npm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Freebuff Sites files (generated on publish)
 /freebuff-sites-build/
+/freebuff.open-next.config.ts
+/freebuff.wrangler.jsonc
 /.open-next/
 /.wrangler/
 
