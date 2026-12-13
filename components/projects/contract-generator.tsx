@@ -39,12 +39,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { UserRole, VerificationType } from "@/lib/types";
-import {
-  parseFigmaFileKey,
-  parseGithubPrInput,
-  validateFigmaTarget,
-  validateGithubTarget,
-} from "@/lib/verification";
+import { parseGithubPrInput, validateGithubTarget } from "@/lib/verification";
 import { cn, formatINR } from "@/lib/utils";
 
 /**
@@ -66,13 +61,11 @@ const STEPS: StepDef[] = [
 
 const VERIFICATION_OPTIONS: { value: VerificationType; label: string }[] = [
   { value: "github_pr", label: "GitHub PR" },
-  { value: "figma_approval", label: "Figma approval" },
   { value: "manual_review", label: "Manual review" },
 ];
 
-const VERIFICATION_HINT: Record<VerificationType, string> = {
+const VERIFICATION_HINT: Partial<Record<VerificationType, string>> = {
   github_pr: "Releases when the named pull request merges — owner, repo and PR # are all required.",
-  figma_approval: "Releases when the named Figma file passes the automated check.",
   manual_review: "Releases on the client's sign-off (7-day auto-release window).",
 };
 
@@ -92,7 +85,6 @@ interface MilestoneDraft {
   githubRepoName: string;
   githubPrNumber: string;
   githubInstallationId: number | null;
-  figmaFileKey: string;
 }
 
 function emptyMilestone(): MilestoneDraft {
@@ -105,7 +97,6 @@ function emptyMilestone(): MilestoneDraft {
     githubRepoName: "",
     githubPrNumber: "",
     githubInstallationId: null,
-    figmaFileKey: "",
   };
 }
 
@@ -119,7 +110,6 @@ function toInput(m: MilestoneDraft): ContractMilestoneInput {
     githubRepoName: m.githubRepoName.trim() || undefined,
     githubPrNumber: Number.isFinite(prNumber) && prNumber > 0 ? prNumber : undefined,
     githubInstallationId: m.githubInstallationId ?? undefined,
-    figmaFileKey: m.figmaFileKey.trim() || undefined,
     autoReleaseDays: 7,
   };
 }
@@ -267,10 +257,6 @@ export function ContractGenerator({ role }: { role: UserRole }) {
           repo: m.githubRepoName,
           prNumber: Number.isFinite(prNumber) && prNumber > 0 ? prNumber : undefined,
         });
-        if (problem) return `Milestone "${m.title.trim() || untitledLabel(m)}": ${problem}`;
-      }
-      if (m.verificationType === "figma_approval") {
-        const problem = validateFigmaTarget(m.figmaFileKey);
         if (problem) return `Milestone "${m.title.trim() || untitledLabel(m)}": ${problem}`;
       }
     }
@@ -487,7 +473,7 @@ export function ContractGenerator({ role }: { role: UserRole }) {
                     id={`ms-title-${m.key}`}
                     value={m.title}
                     onChange={(e) => patchMilestone(m.key, { title: e.target.value })}
-                    placeholder="e.g. High-fidelity Figma design"
+                    placeholder="e.g. High-fidelity homepage design"
                     minLength={3}
                     required
                     className={FIELD}
@@ -637,34 +623,6 @@ export function ContractGenerator({ role }: { role: UserRole }) {
                     </div>
                   </>
                 )}
-
-                {m.verificationType === "figma_approval" && (
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor={`ms-figma-${m.key}`}>
-                      Figma file key or design URL
-                    </Label>
-                    <Input
-                      id={`ms-figma-${m.key}`}
-                      value={m.figmaFileKey}
-                      onChange={(e) =>
-                        patchMilestone(m.key, { figmaFileKey: e.target.value })
-                      }
-                      onBlur={(e) => {
-                        // Pasting a full Figma URL extracts just the key.
-                        const key = parseFigmaFileKey(e.target.value);
-                        if (key) patchMilestone(m.key, { figmaFileKey: key });
-                      }}
-                      placeholder="https://figma.com/file/AbCdEf123456/…"
-                      className={FIELD}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Open the design and paste its URL — the key is the segment
-                      after <code className="font-mono">/file/</code> or{" "}
-                      <code className="font-mono">/design/</code>. The file must
-                      be shared with the platform&apos;s Figma token account.
-                    </p>
-                  </div>
-                )}
               </CardContent>
             </Card>
           ))}
@@ -755,10 +713,6 @@ export function ContractGenerator({ role }: { role: UserRole }) {
                               ? ` · ${p.githubRepoOwner}/${p.githubRepoName}#${p.githubPrNumber || "?"}`
                               : "";
                           })()}
-                        {m.verificationType === "figma_approval" &&
-                          (m.figmaFileKey.trim()
-                            ? ` · key ${m.figmaFileKey.trim()}`
-                            : "")}
                       </p>
                     </div>
                     <span className="text-sm font-semibold text-primary">

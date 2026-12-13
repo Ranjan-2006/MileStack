@@ -17,10 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Milestone, VerificationType } from "@/lib/types";
-import {
-  parseFigmaFileKey,
-  parseGithubPrInput,
-} from "@/lib/verification";
+import { parseGithubPrInput } from "@/lib/verification";
 import { cn } from "@/lib/utils";
 
 const FIELD =
@@ -29,7 +26,6 @@ const FIELD =
 const VERIFICATION_OPTIONS: { value: VerificationType; label: string }[] = [
   { value: "manual_review", label: "Manual review" },
   { value: "github_pr", label: "GitHub PR" },
-  { value: "figma_approval", label: "Figma approval" },
 ];
 
 /**
@@ -63,9 +59,6 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
   );
   const [githubInstallationId, setGithubInstallationId] = useState<number | null>(
     milestone.github_installation_id
-  );
-  const [figmaFileKey, setFigmaFileKey] = useState(
-    milestone.figma_file_key ?? ""
   );
 
   if (!open) {
@@ -103,7 +96,6 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
         githubRepoName: githubRepoName.trim() || undefined,
         githubPrNumber: parseInt(githubPrNumber, 10) || undefined,
         githubInstallationId: githubInstallationId ?? undefined,
-        figmaFileKey: figmaFileKey.trim() || undefined,
       });
       if (result.error) {
         setError(result.error);
@@ -224,25 +216,6 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
               />
             </div>
           </>
-        )}
-
-        {verificationType === "figma_approval" && (
-          <div className="space-y-1.5">
-            <Label htmlFor={`edit-figma-${milestone.id}`} className="text-xs">
-              Figma file key or design URL
-            </Label>
-            <Input
-              id={`edit-figma-${milestone.id}`}
-              value={figmaFileKey}
-              onChange={(e) => setFigmaFileKey(e.target.value)}
-              onBlur={(e) => {
-                const key = parseFigmaFileKey(e.target.value);
-                if (key) setFigmaFileKey(key);
-              }}
-              placeholder="https://figma.com/file/…"
-              className={cn(FIELD, "h-8 text-sm")}
-            />
-          </div>
         )}
       </div>
 

@@ -8,16 +8,11 @@ import {
   DiffViewerEmpty,
   InspectionPanel,
 } from "@/components/admin/diff-viewer";
-import {
-  FigmaPreviewCard,
-  FigmaPreviewPlaceholder,
-} from "@/components/admin/figma-preview-card";
 import { DisputeStatusBadge, MilestoneStatusBadge, ProjectStatusBadge } from "@/components/status-badges";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ADMIN_NOT_CONFIGURED_ERROR, isAdminConfigured, requireAdmin } from "@/lib/admin";
 import { fetchPullRequestDiff, fetchPullRequestMeta, type DiffFile } from "@/lib/github";
-import { fetchFigmaFileSummary, isFigmaConfigured, type FigmaFileSummary } from "@/lib/figma";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   NOT_CONFIGURED_ERROR,
@@ -37,9 +32,8 @@ export const metadata = {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const VERIFICATION_LABEL: Record<Milestone["verification_type"], string> = {
+const VERIFICATION_LABEL: Partial<Record<Milestone["verification_type"], string>> = {
   github_pr: "GitHub pull request",
-  figma_approval: "Figma design approval",
   manual_review: "Manual review",
 };
 
@@ -48,7 +42,7 @@ const VERIFICATION_LABEL: Record<Milestone["verification_type"], string> = {
  *
  * Reads run under the service role (an admin is never a project member, so
  * RLS would hide the rows); the layout's allowlist gate is what keeps this
- * private. Upstream evidence (GitHub diff, Figma render) is fetched
+ * private. Upstream evidence (GitHub diff) is fetched
  * best-effort in parallel — a missing token or rate limit degrades to an
  * inline notice, never a broken page.
  */
@@ -128,7 +122,7 @@ export default async function DisputeResolutionPage({
     .limit(1)
     .maybeSingle();
 
-  // --- Upstream evidence: GitHub diff + Figma preview, best-effort --------
+  // --- Upstream evidence: GitHub diff, best-effort -------------------------
   // Narrow the nullable milestone fields once so every consumer below
   // (including the Promise.all callbacks) sees clean non-null types.
   const gh =
@@ -143,14 +137,9 @@ export default async function DisputeResolutionPage({
           installationId: milestone.github_installation_id,
         }
       : null;
-  const figmaKey =
-    milestone.verification_type === "figma_approval" && milestone.figma_file_key
-      ? milestone.figma_file_key
-      : null;
   const wantsGithub = gh !== null;
-  const wantsFigma = figmaKey !== null;
 
-  const [diffResult, prMeta, figmaSummary, escrowResult] = await Promise.all([
+  const [diffResult, prMeta, escrowResult] = await Promise.all([
     gh
       ? fetchPullRequestDiff(gh).then(
           (files): { files: DiffFile[] | null; error: string | null } => ({
@@ -160,21 +149,12 @@ export default async function DisputeResolutionPage({
         )
       : Promise.resolve({ files: null, error: null }),
     gh ? fetchPullRequestMeta(gh) : Promise.resolve(null),
-    figmaKey
-      ? fetchFigmaFileSummary(figmaKey).then(
-          (summary): { summary: FigmaFileSummary | null; error: string | null } => ({
-            summary,
-            error: null,
-          })
-        )
-      : Promise.resolve({ summary: null, error: null }),
     escrowPromise,
   ]).catch((err) => {
     console.error("[admin/disputes] evidence fetch failed:", err);
     return [
       { files: null, error: "Could not load the GitHub diff." },
       null,
-      { summary: null, error: "Could not load the Figma preview." },
       { data: null },
     ] as const;
   });
@@ -333,31 +313,16 @@ export default async function DisputeResolutionPage({
             />
           ) : (
             <DiffViewerEmpty
-              reason={`This milestone is verified by ${
-                VERIFICATION_LABEL[milestone.verification_type]
-                    .toLowerCase()
-              } — there is no commit diff to inspect.`}
+              reason={`This milestone is verified by ${(
+                VERIFICATION_LABEL[milestone.verification_type] ??
+                milestone.verification_type
+              ).toLowerCase()} — there is no commit diff to inspect.`}
             />
           )}
         </InspectionPanel>
 
-        {/* Right rail: Figma preview + scope requirements */}
+        {/* Right rail: scope requirements */}
         <div className="space-y-6">
-          {wantsFigma && figmaKey ? (
-            <FigmaPreviewCard
-              fileKey={figmaKey}
-              summary={figmaSummary.summary}
-              error={
-                figmaSummary.error ??
-                (!isFigmaConfigured()
-                  ? "Figma preview unavailable — set FIGMA_ACCESS_TOKEN."
-                  : null)
-              }
-            />
-          ) : (
-            <FigmaPreviewPlaceholder note="No Figma file attached to this milestone." />
-          )}
-
           <InspectionPanel
             title="Milestone scope"
             description="The requirements this deliverable was judged against."
@@ -373,7 +338,8 @@ export default async function DisputeResolutionPage({
               </ScopeRow>
               <ScopeRow label="Verification">
                 <span className="text-foreground/85">
-                  {VERIFICATION_LABEL[milestone.verification_type]}
+                  {VERIFICATION_LABEL[milestone.verification_type] ??
+                    milestone.verification_type}
                 </span>
               </ScopeRow>
               {wantsGithub && (
@@ -386,18 +352,6 @@ export default async function DisputeResolutionPage({
                   >
                     <GitPullRequest className="h-3.5 w-3.5" aria-hidden />                    {milestone.github_repo_owner}/{milestone.github_repo_name}#
                     {milestone.github_pr_number}
-                  </a>
-                </ScopeRow>
-              )}
-              {wantsFigma && figmaKey && (
-                <ScopeRow label="Target file">
-                  <a
-                    href={`https://www.figma.com/file/${encodeURIComponent(figmaKey)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-primary underline-offset-2 hover:underline"
-                  >
-                    {milestone.figma_file_key}
                   </a>
                 </ScopeRow>
               )}

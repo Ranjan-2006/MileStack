@@ -44,7 +44,7 @@ const FEATURES = [
   {
     icon: GitPullRequest,
     title: "Work you can verify",
-    text: "Attach a pull request, Figma deliverable, or manual handoff to a milestone submission.",
+    text: "Attach a pull request or a manual handoff to a milestone submission.",
   },
   {
     icon: ShieldCheck,

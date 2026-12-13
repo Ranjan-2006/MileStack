@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://milestack.dev"),
   title: "MileStack.dev — Code & Design Escrow",
   description:
-    "Milestone-based escrow for freelancers and clients. Funds locked on deposit, released on verified delivery — GitHub PRs, Figma approvals, or manual review.",
+    "Milestone-based escrow for freelancers and clients. Funds locked on deposit, released on verified delivery — GitHub PRs or manual review.",
   icons: {
     icon: "/logo-mark.png",
     apple: "/logo-mark.png",

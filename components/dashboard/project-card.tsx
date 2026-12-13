@@ -12,7 +12,6 @@ import { ExternalLink, Link2 } from "lucide-react";
 
 const VERIFICATION_LABEL: Record<string, string> = {
   github_pr: "GitHub PR",
-  figma_approval: "Figma approval",
   manual_review: "Manual review",
 };
 
@@ -25,7 +24,7 @@ function formatShortDate(value: string | null): string | null {
 
 /**
  * The verification detail line under each milestone: what the release gate
- * actually is (PR link / Figma link / manual sign-off), its waiting-state,
+ * actually is (PR link or manual sign-off), its waiting-state,
  * and the auto-release countdown — so nobody has to guess why money is
  * sitting in escrow.
  */
@@ -85,25 +84,6 @@ function VerificationLine({ milestone }: { milestone: Milestone }) {
     );
   }
 
-  if (milestone.verification_type === "figma_approval") {
-    return (
-      <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <span>Releases after the Figma check passes.</span>
-        {milestone.figma_file_key && (
-          <a
-            href={`https://www.figma.com/file/${milestone.figma_file_key}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-0.5 font-medium text-primary underline-offset-2 hover:underline"
-          >
-            Open Figma file
-            <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        )}
-      </p>
-    );
-  }
-
   return (
     <p className="text-xs text-muted-foreground">
       Releases on the client&apos;s sign-off (7-day auto-release window).
@@ -119,7 +99,11 @@ export function ProjectCard({
   /** Which side's milestone buttons to show. */
   perspective: "freelancer" | "client";
 }) {
-  const milestones = (project.milestones ?? []) as Milestone[];
+  // Design-file verification is not part of the product, so a milestone that
+  // still carries that verification type is left out of the dashboard list.
+  const milestones = ((project.milestones ?? []) as Milestone[]).filter(
+    (m) => m.verification_type !== "figma_approval"
+  );
   const isOwner =
     perspective === "client"
       ? !project.client_email
@@ -177,9 +161,7 @@ export function ProjectCard({
                       // manual_review is the only hand-submittable type.
                       m.verification_type === "github_pr"
                       ? ("check-github" as const)
-                      : m.verification_type === "figma_approval"
-                        ? ("verify-figma" as const)
-                        : ("submit" as const)
+                      : ("submit" as const)
                     : null;
               return (
                 <li

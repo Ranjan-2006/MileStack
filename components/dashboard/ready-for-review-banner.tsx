@@ -4,11 +4,11 @@ import { BellRing } from "lucide-react";
 
 /**
  * Prominent Accent #F3A766 banner shown on the client dashboard while work
- * awaits review — fed by automated verification (GitHub PR merges, Figma
- * checks), manual submissions, and the countdown-expiry cron.
+ * awaits review — fed by automated verification (GitHub PR merges), manual
+ * submissions, and the countdown-expiry cron.
  *
  * Each row's countdown comes from the milestone's auto_release_deadline
- * (7 days manual, 5 days Figma-verified).
+ * (7 days manual).
  */
 export function ReadyForReviewBanner({
   milestones,

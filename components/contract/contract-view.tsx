@@ -20,9 +20,8 @@ import { formatINR } from "@/lib/utils";
  *  - "Fund Milestone in Escrow" CTA: Accent #F3A766 with smooth hover transitions
  */
 
-const VERIFICATION_LABEL: Record<VerificationType, string> = {
+const VERIFICATION_LABEL: Partial<Record<VerificationType, string>> = {
   github_pr: "GitHub PR",
-  figma_approval: "Figma approval",
   manual_review: "Manual review",
 };
 
@@ -145,7 +144,7 @@ function formatDate(value: string | null) {
 
 /**
  * The milestone's verification detail: which gate releases the money (PR
- * merge, Figma check, or client sign-off), its current waiting-state, and a
+ * merge or client sign-off), its current waiting-state, and a
  * link to the evidence — visible on the shared contract page, not just
  * signed-in dashboards.
  */
@@ -181,29 +180,6 @@ function MilestoneVerificationNote({ milestone }: { milestone: Milestone }) {
     );
   }
 
-  if (milestone.verification_type === "figma_approval") {
-    return (
-      <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <span>
-          {milestone.status === "ready_for_review" || milestone.status === "released"
-            ? "Figma check passed — awaiting client approval."
-            : "Releases once the automated Figma check passes."}
-        </span>
-        {milestone.figma_file_key && (
-          <a
-            href={`https://www.figma.com/file/${milestone.figma_file_key}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-0.5 font-medium text-primary underline-offset-2 hover:underline"
-          >
-            Open design
-            <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        )}
-      </p>
-    );
-  }
-
   return (
     <p className="mt-1 text-xs text-muted-foreground">
       {milestone.status === "ready_for_review" || milestone.status === "released"
@@ -222,7 +198,7 @@ const TERMS = [
   {
     icon: ShieldCheck,
     title: "Work is verified",
-    text: "A merged PR, an approved Figma file, or your manual sign-off releases it.",
+    text: "A merged PR, or your manual sign-off, releases it.",
   },
   {
     icon: Zap,
@@ -251,7 +227,10 @@ export function ContractView({
   fundingAccess?: FundingAccess;
   razorpayTestMode?: boolean;
 }) {
+  // Design-file verification is not part of the product, so a milestone that
+  // still carries that verification type is left out of the agreement.
   const milestones = ((project.milestones ?? []) as Milestone[])
+    .filter((m) => m.verification_type !== "figma_approval")
     .slice()
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
 

@@ -16,8 +16,7 @@ import { cn } from "@/lib/utils";
  *  - freelancer: submits a funded manual-review milestone for client review,
  *    or asks the server to check the PR state (fixes the silent webhook
  *    dead-end — a merged PR flips the milestone even without a webhook)
- *  - either member: verifies a Figma milestone via the API (5-day timer),
- *    or the client approves & records a simulated payout
+ *  - client: approves & records a simulated payout
  *
  * "Approve & Record Payout" records a demo ledger entry, not a money transfer.
  */
@@ -27,7 +26,7 @@ export function MilestoneActions({
   className,
 }: {
   milestoneId: string;
-  action: "submit" | "release" | "verify-figma" | "check-github";
+  action: "submit" | "release" | "check-github";
   className?: string;
 }) {
   const router = useRouter();
@@ -35,24 +34,6 @@ export function MilestoneActions({
 
   function handleClick() {
     startTransition(async () => {
-      if (action === "verify-figma") {
-        try {
-          const res = await fetch("/api/verify/figma", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ milestoneId }),
-          });
-          const json = await res.json().catch(() => null);
-          if (!res.ok) {
-            window.alert(json?.error ?? "Figma verification failed.");
-          }
-        } catch {
-          window.alert("Figma verification failed — check your connection.");
-        }
-        router.refresh();
-        return;
-      }
-
       if (action === "check-github") {
         const result = await checkGithubPr(milestoneId);
         if (result.error) {
@@ -82,9 +63,7 @@ export function MilestoneActions({
     ? "Working…"
     : action === "submit"
       ? "Submit for review"
-      : action === "verify-figma"
-        ? "Verify in Figma"
-        : action === "check-github"
+      : action === "check-github"
           ? "Check PR"
           : "Approve & Record Payout";
 
