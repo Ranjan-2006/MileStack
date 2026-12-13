@@ -4,7 +4,7 @@ import Link from "next/link";
 export function Footer() {
   return (
     <footer className="border-t border-[#f6ebd9]/15 bg-[#451b2b] text-[#f6ebd9]">
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr]">
         <div>
           <Link
             href="/"
@@ -36,18 +36,6 @@ export function Footer() {
             <li><Link href="/dashboard/freelancer?intent=join" className="hover:underline">Join as a freelancer</Link></li>
             <li><Link href="/auth/login" className="hover:underline">Log in</Link></li>
           </ul>
-        </div>
-
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-[#f6ebd9]/60">
-            Escrow &amp; test payments
-          </h2>
-          <p className="mt-4 text-sm leading-6 text-[#f6ebd9]/75">
-            Razorpay test mode is for testing only and does not move real funds.
-            Use <code className="rounded bg-white/10 px-1">success@razorpay</code> or{" "}
-            <code className="rounded bg-white/10 px-1">failure@razorpay</code> with test keys.
-            Production payments require live credentials and configuration.
-          </p>
         </div>
       </div>
       <div className="border-t border-[#f6ebd9]/15 px-5 py-4 text-center text-xs text-[#f6ebd9]/55">
