@@ -39,7 +39,7 @@ function githubHeaders(token = process.env.GITHUB_TOKEN): Record<string, string>
   return headers;
 }
 
-function createGitHubAppJwt(): string {
+export function createGitHubAppJwt(): string {
   const appId = process.env.GITHUB_APP_ID;
   const configuredPrivateKey = process.env.GITHUB_APP_PRIVATE_KEY;
   if (!appId || !configuredPrivateKey) {
@@ -74,7 +74,9 @@ function createGitHubAppJwt(): string {
   }
 }
 
-async function createInstallationToken(installationId: number): Promise<string> {
+export async function createGitHubInstallationToken(
+  installationId: number
+): Promise<string> {
   if (!Number.isSafeInteger(installationId) || installationId < 1) {
     throw new Error("The stored GitHub App installation ID is invalid.");
   }
@@ -113,6 +115,126 @@ async function createInstallationToken(installationId: number): Promise<string> 
   return payload.token;
 }
 
+export interface GitHubRepository {
+  id: number;
+  full_name: string;
+  owner: string;
+  name: string;
+  private: boolean;
+  default_branch: string | null;
+  html_url: string;
+}
+
+export interface GitHubInstallation {
+  id: number;
+  account_login: string | null;
+  account_type: string | null;
+  repository_selection: string | null;
+  suspended_at: string | null;
+}
+
+export async function fetchGitHubInstallation(
+  installationId: number
+): Promise<GitHubInstallation> {
+  if (!Number.isSafeInteger(installationId) || installationId < 1) {
+    throw new Error("The GitHub App installation ID is invalid.");
+  }
+
+  const response = await fetch(
+    `${GITHUB_API}/app/installations/${installationId}`,
+    {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${createGitHubAppJwt()}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "milestack-github-app",
+      },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    const details = (await response.text()).slice(0, 300);
+    throw new Error(
+      `GitHub App installation could not be verified (${response.status})${
+        details ? `: ${details}` : "."
+      }`
+    );
+  }
+
+  const payload = await response.json();
+  return {
+    id: Number(payload.id),
+    account_login:
+      typeof payload.account?.login === "string" ? payload.account.login : null,
+    account_type:
+      typeof payload.account?.type === "string" ? payload.account.type : null,
+    repository_selection:
+      typeof payload.repository_selection === "string"
+        ? payload.repository_selection
+        : null,
+    suspended_at:
+      typeof payload.suspended_at === "string" ? payload.suspended_at : null,
+  };
+}
+
+export async function fetchGitHubRepositories(
+  installationId: number
+): Promise<GitHubRepository[]> {
+  const token = await createGitHubInstallationToken(installationId);
+  const repositories: GitHubRepository[] = [];
+  let page = 1;
+
+  while (page <= 20) {
+    const response = await fetch(
+      `${GITHUB_API}/installation/repositories?per_page=100&page=${page}`,
+      { headers: githubHeaders(token), cache: "no-store" }
+    );
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 300);
+      throw new Error(
+        `GitHub repositories could not be loaded (${response.status})${
+          details ? `: ${details}` : "."
+        }`
+      );
+    }
+
+    const payload = await response.json();
+    const rows = Array.isArray(payload.repositories) ? payload.repositories : [];
+    for (const repo of rows) {
+      if (
+        typeof repo.id !== "number" ||
+        typeof repo.full_name !== "string" ||
+        typeof repo.name !== "string"
+      ) {
+        continue;
+      }
+      const owner =
+        typeof repo.owner?.login === "string"
+          ? repo.owner.login
+          : repo.full_name.split("/")[0] ?? "";
+      repositories.push({
+        id: repo.id,
+        full_name: repo.full_name,
+        owner,
+        name: repo.name,
+        private: repo.private === true,
+        default_branch:
+          typeof repo.default_branch === "string" ? repo.default_branch : null,
+        html_url:
+          typeof repo.html_url === "string" ? repo.html_url : "",
+      });
+    }
+
+    const next =
+      typeof payload.total_count === "number" && repositories.length < payload.total_count;
+    if (!next || rows.length === 0) break;
+    page += 1;
+  }
+
+  repositories.sort((a, b) => a.full_name.localeCompare(b.full_name));
+  return repositories;
+}
+
 export interface PullRequestMeta {
   number: number;
   title: string;
@@ -138,7 +260,7 @@ export async function fetchPullRequestMeta(input: {
   const token =
     input.installationId == null
       ? process.env.GITHUB_TOKEN
-      : await createInstallationToken(input.installationId);
+      : await createGitHubInstallationToken(input.installationId);
 
   try {
     const res = await fetch(
@@ -263,12 +385,17 @@ export async function fetchPullRequestDiff(input: {
   owner: string;
   repo: string;
   number: number;
+  installationId?: number | null;
 }): Promise<DiffFile[]> {
+  const token =
+    input.installationId == null
+      ? process.env.GITHUB_TOKEN
+      : await createGitHubInstallationToken(input.installationId);
   const res = await fetch(
     `${GITHUB_API}/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(
       input.repo
     )}/pulls/${input.number}/files?per_page=100`,
-    { headers: githubHeaders(), cache: "no-store" }
+    { headers: githubHeaders(token), cache: "no-store" }
   );
   if (!res.ok) {
     throw new Error(

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 
 import { updateMilestone } from "@/app/actions/milestones";
+import { GitHubRepositoryPicker } from "@/components/projects/github-repository-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,6 +61,9 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
   const [githubPrNumber, setGithubPrNumber] = useState(
     milestone.github_pr_number ? String(milestone.github_pr_number) : ""
   );
+  const [githubInstallationId, setGithubInstallationId] = useState<number | null>(
+    milestone.github_installation_id
+  );
   const [figmaFileKey, setFigmaFileKey] = useState(
     milestone.figma_file_key ?? ""
   );
@@ -98,6 +102,7 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
         githubRepoOwner: githubRepoOwner.trim() || undefined,
         githubRepoName: githubRepoName.trim() || undefined,
         githubPrNumber: parseInt(githubPrNumber, 10) || undefined,
+        githubInstallationId: githubInstallationId ?? undefined,
         figmaFileKey: figmaFileKey.trim() || undefined,
       });
       if (result.error) {
@@ -159,6 +164,16 @@ export function MilestoneEditForm({ milestone }: { milestone: Milestone }) {
 
         {verificationType === "github_pr" && (
           <>
+            <div className="sm:col-span-2">
+              <GitHubRepositoryPicker
+                returnTo="/dashboard"
+                onSelect={(repository) => {
+                  setGithubRepoOwner(repository.owner);
+                  setGithubRepoName(repository.name);
+                  setGithubInstallationId(repository.installationId);
+                }}
+              />
+            </div>
             <div className="space-y-1.5">
               <Label
                 htmlFor={`edit-owner-${milestone.id}`}

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import {
+  fetchGitHubRepositories,
   fetchPullRequestMeta,
   GITHUB_REVIEW_WINDOW_MS,
 } from "@/lib/github";
@@ -40,6 +41,7 @@ export interface CreateMilestoneInput {
   githubRepoOwner?: string;
   githubRepoName?: string;
   githubPrNumber?: number;
+  githubInstallationId?: number;
   figmaFileKey?: string;
   autoReleaseDays?: number;
 }
@@ -50,6 +52,39 @@ async function requireUser() {
     data: { user },
   } = await supabase.auth.getUser();
   return { supabase, user };
+}
+
+async function resolveGitHubInstallationId(
+  userId: string,
+  owner: string,
+  repo: string
+): Promise<number | null> {
+  const admin = createAdminClient();
+  const { data: mappings, error } = await admin
+    .from("github_app_installations")
+    .select("installation_id")
+    .eq("user_id", userId)
+    .is("suspended_at", null);
+  if (error) return null;
+
+  for (const mapping of mappings ?? []) {
+    const installationId = Number(mapping.installation_id);
+    try {
+      const repositories = await fetchGitHubRepositories(installationId);
+      if (
+        repositories.some(
+          (repository) =>
+            repository.owner.toLowerCase() === owner.toLowerCase() &&
+            repository.name.toLowerCase() === repo.toLowerCase()
+        )
+      ) {
+        return installationId;
+      }
+    } catch {
+      // Continue to the next installation.
+    }
+  }
+  return null;
 }
 
 /** Create a milestone on a project the user belongs to (RLS-checked). */
@@ -122,6 +157,24 @@ export async function createMilestone(
 
   if (error) return { data: null, error: error.message };
 
+  if (
+    input.verificationType === "github_pr" &&
+    githubRepoOwner &&
+    githubRepoName
+  ) {
+    const installationId = await resolveGitHubInstallationId(
+      user.id,
+      githubRepoOwner,
+      githubRepoName
+    );
+    if (installationId) {
+      await createAdminClient()
+        .from("milestones")
+        .update({ github_installation_id: installationId })
+        .eq("id", data.id);
+    }
+  }
+
   revalidatePath("/dashboard");
   return { data: data as Milestone, error: null };
 }
@@ -133,6 +186,7 @@ export interface UpdateMilestoneInput {
   githubRepoOwner?: string;
   githubRepoName?: string;
   githubPrNumber?: number;
+  githubInstallationId?: number;
   figmaFileKey?: string;
 }
 
@@ -246,6 +300,34 @@ export async function updateMilestone(
       data: null,
       error: "Milestone was funded while editing — refresh; its terms are now locked.",
     };
+  }
+
+  if (
+    verificationType === "github_pr" &&
+    githubRepoOwner &&
+    githubRepoName
+  ) {
+    const installationId = await resolveGitHubInstallationId(
+      user.id,
+      githubRepoOwner,
+      githubRepoName
+    );
+    if (installationId) {
+      await createAdminClient()
+        .from("milestones")
+        .update({ github_installation_id: installationId })
+        .eq("id", milestoneId);
+    } else {
+      await createAdminClient()
+        .from("milestones")
+        .update({ github_installation_id: null })
+        .eq("id", milestoneId);
+    }
+  } else if (verificationType !== "github_pr") {
+    await createAdminClient()
+      .from("milestones")
+      .update({ github_installation_id: null })
+      .eq("id", milestoneId);
   }
 
   revalidatePath("/dashboard");

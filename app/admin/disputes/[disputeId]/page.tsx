@@ -140,6 +140,7 @@ export default async function DisputeResolutionPage({
           owner: milestone.github_repo_owner,
           repo: milestone.github_repo_name,
           number: milestone.github_pr_number,
+          installationId: milestone.github_installation_id,
         }
       : null;
   const figmaKey =

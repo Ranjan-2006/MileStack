@@ -17,6 +17,7 @@ import {
   type ContractMilestoneInput,
 } from "@/app/actions/projects";
 import { StepIndicators, type StepDef } from "@/components/projects/step-indicators";
+import { GitHubRepositoryPicker } from "@/components/projects/github-repository-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +90,7 @@ interface MilestoneDraft {
   githubRepoOwner: string;
   githubRepoName: string;
   githubPrNumber: string;
+  githubInstallationId: number | null;
   figmaFileKey: string;
 }
 
@@ -101,6 +103,7 @@ function emptyMilestone(): MilestoneDraft {
     githubRepoOwner: "",
     githubRepoName: "",
     githubPrNumber: "",
+    githubInstallationId: null,
     figmaFileKey: "",
   };
 }
@@ -114,6 +117,7 @@ function toInput(m: MilestoneDraft): ContractMilestoneInput {
     githubRepoOwner: m.githubRepoOwner.trim() || undefined,
     githubRepoName: m.githubRepoName.trim() || undefined,
     githubPrNumber: Number.isFinite(prNumber) && prNumber > 0 ? prNumber : undefined,
+    githubInstallationId: m.githubInstallationId ?? undefined,
     figmaFileKey: m.figmaFileKey.trim() || undefined,
     autoReleaseDays: 7,
   };
@@ -469,6 +473,18 @@ export function ContractGenerator({ role }: { role: UserRole }) {
 
                 {m.verificationType === "github_pr" && (
                   <>
+                    <div className="md:col-span-2">
+                      <GitHubRepositoryPicker
+                        returnTo="/projects/new"
+                        onSelect={(repository) => {
+                          patchMilestone(m.key, {
+                            githubRepoOwner: repository.owner,
+                            githubRepoName: repository.name,
+                            githubInstallationId: repository.installationId,
+                          });
+                        }}
+                      />
+                    </div>
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor={`ms-owner-${m.key}`}>
                         Repository owner or full pull request URL
