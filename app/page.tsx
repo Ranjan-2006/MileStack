@@ -19,18 +19,24 @@ const STEPS = [
     icon: Lock,
     title: "Commit & post",
     text: "The client creates a project, defines milestones, and funds the work up front.",
+    client: "Writes the brief, adds the milestones, and funds the work up front.",
+    freelancer: "Reads the scope, joins the project, and plans the first milestone.",
   },
   {
     number: "02",
     icon: GitPullRequest,
     title: "Work & verify",
     text: "The freelancer delivers each milestone and submits work for review, such as a pull request or design file.",
+    client: "Follows the progress and reviews each submission when it arrives.",
+    freelancer: "Delivers the milestone and submits the work for review.",
   },
   {
     number: "03",
     icon: BadgeCheck,
     title: "Approve & release",
     text: "The client reviews the submission. Approved milestone funds are released through the configured payment flow.",
+    client: "Approves the finished milestone, or asks for changes.",
+    freelancer: "Receives the milestone funds once the client approves.",
   },
 ];
 
@@ -126,7 +132,10 @@ export default function HomePage() {
         </Card>
       </section>
 
-      <section id="how-it-works" className="border-y border-border bg-card/60 py-20">
+      <section
+        id="how-it-works"
+        className="scroll-mt-24 border-y border-border bg-card/60 py-20"
+      >
         <div className="container">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary/65">
             The core loop
@@ -134,14 +143,35 @@ export default function HomePage() {
           <h2 className="mt-2 text-3xl font-bold tracking-tight">
             From commitment to approval
           </h2>
+          <p className="mt-3 max-w-2xl text-foreground/70">
+            Each step has a job for both sides. Here is who does what.
+          </p>
           <ol className="mt-10 grid gap-6 md:grid-cols-3">
             {STEPS.map((step) => (
-              <li key={step.number} className="rounded-xl border border-primary/10 bg-background/70 p-6">
-                <span className="font-serif text-sm font-bold tracking-widest text-primary/60">
-                  {step.number}
-                </span>
-                <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-foreground/70">{step.text}</p>
+              <li
+                key={step.number}
+                className="flex flex-col gap-4 rounded-xl border border-primary/10 bg-background/70 p-6"
+              >
+                <div>
+                  <span className="font-serif text-sm font-bold tracking-widest text-primary/60">
+                    {step.number}
+                  </span>
+                  <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
+                </div>
+                <div className="rounded-lg bg-accent/10 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary/70">
+                    Client
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-foreground/80">{step.client}</p>
+                </div>
+                <div className="rounded-lg bg-primary/5 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary/70">
+                    Freelancer
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-foreground/80">
+                    {step.freelancer}
+                  </p>
+                </div>
               </li>
             ))}
           </ol>
