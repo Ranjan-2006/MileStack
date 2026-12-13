@@ -19,9 +19,8 @@ export const maxDuration = 60;
  *
  * Every milestone in ready_for_review carries an auto_release_deadline
  * (7 days manual, 5 days Figma-verified). When the client's countdown
- * expires, this job executes the Razorpay Route transfer and marks the
- * milestone released — the same executor the "Approve & Release Funds"
- * button uses, so both paths are idempotent (unique_tag + status guards).
+ * expires, this job records a simulated payout and marks the milestone
+ * released — the same idempotent executor as the client approval action.
  *
  * Schedule it with cron (Vercel Cron, GitHub Actions, pg_cron → HTTP, etc.):
  *   Authorization: Bearer $CRON_SECRET   (or ?secret= for simple pollers)
@@ -29,7 +28,7 @@ export const maxDuration = 60;
  *   original deadline, so a late run never changes what was promised.
  *
  * It SUPERSEDES the DB-only release_due_milestones() pg_cron job for
- * payout-enabled deployments (that function releases without paying).
+ * simulated-payout deployments (that function does not create a payout record).
  */
 function checkSecret(url: URL, request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -80,7 +79,7 @@ async function run() {
         title: m.title,
         ok: result.ok,
         payout: result.payout ?? null,
-        transferId: result.transferId ?? null,
+        payoutReference: result.payoutReference ?? null,
         error: result.error ?? null,
       };
     })

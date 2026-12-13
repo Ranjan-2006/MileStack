@@ -22,10 +22,11 @@ import type { ActionResult, Dispute, DisputeStatus } from "@/lib/types";
  * Dispute resolution server action — admin-only (ADMIN_EMAILS allowlist,
  * re-checked here; the page gate is UI convenience).
  *
- * Both outcomes run through the shared payout executors with the milestone
- * in its `disputed` state, so money movement keeps the same idempotency
- * guarantees as the approve/cron paths. The dispute row is flipped LAST and
- * status-guarded: if an executor fails, the dispute stays open and the admin
+ * Both outcomes run through the shared executors with the milestone in its
+ * `disputed` state. Freelancer-favoring resolutions record simulated payouts;
+ * client-favoring resolutions use the configured Razorpay refund flow.
+ * The dispute row is flipped last and status-guarded: if an executor fails,
+ * the dispute stays open and the admin
  * can simply retry.
  */
 
@@ -75,8 +76,7 @@ export async function resolveDispute(
     };
   }
 
-  // Money first — release pays the freelancer, refund returns the client's
-  // escrow payment. Both are idempotent and status-guarded on the milestone.
+  // Resolve the escrow first; release is simulated, while refund uses Razorpay.
   const payout =
     outcome === "release"
       ? await releaseAndPayout(dispute.milestone_id, { fromStatus: "disputed" })
@@ -100,7 +100,7 @@ export async function resolveDispute(
   if (updateError) return { data: null, error: updateError.message };
   if (!updated) {
     // Extremely unlikely (status re-checked above), but never lie about it:
-    // the money moved; the dispute row needs a manual status fix.
+    // the escrow action completed; the dispute row needs a manual status fix.
     return {
       data: null,
       error:

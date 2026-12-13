@@ -1,36 +1,28 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   RazorpayError,
-  createRazorpayContact,
-  createRazorpayFundAccount,
   createRazorpayRefund,
-  createRazorpayTransfer,
 } from "@/lib/razorpay";
 import type { MilestoneStatus, ProjectStatus } from "@/lib/types";
 
 /**
- * Payout execution for a milestone release (Razorpay Route transfers).
+ * Payout execution for a milestone release.
  *
- * Shared by three callers — the client's "Approve & Release Funds" button
+ * Shared by three callers — the client's "Approve & Record Payout" button
  * (via the releaseMilestone server action), the /api/cron/auto-release job
  * (countdown expiry), and the dispute-resolution path later on.
  *
  * Safety properties:
- *  - Money only moves to the freelancer's own UPI VPA, read from their
- *    profile server-side (service role); the browser never supplies it.
- *  - Idempotent end-to-end: the Route transfer uses a per-milestone
- *    `unique_tag`, and every DB write is status-guarded, so a webhook/cron
- *    race or a retry after a transient failure can never double-pay.
- *  - A release NEVER completes without its payout: if the transfer fails,
- *    the milestone stays ready_for_review so the cron or a manual retry can
- *    pick it up again.
+ * Releases create a simulated payout ledger entry only. No payout API is
+ * called; the test-mode guard prevents simulating a release against live
+ * Razorpay payments.
  */
 
 export interface PayoutResult {
   ok: boolean;
-  /** How the money moved (or didn't). */
-  payout?: "transferred" | "refunded" | "skipped_no_payment";
-  transferId?: string;
+  /** Whether a payout was simulated, transferred, refunded, or skipped. */
+  payout?: "simulated" | "transferred" | "refunded" | "skipped_no_payment";
+  payoutReference?: string;
   refundId?: string;
   status?: MilestoneStatus;
   error?: string;
@@ -40,7 +32,7 @@ export interface PayoutResult {
 async function latestEscrowTx(supabase: ReturnType<typeof createAdminClient>, milestoneId: string) {
   const { data, error } = await supabase
     .from("escrow_transactions")
-    .select("id, razorpay_payment_id, razorpay_transfer_id, razorpay_refund_id, status, amount")
+    .select("id, razorpay_payment_id, razorpay_transfer_id, simulated_payout_id, razorpay_refund_id, status, amount")
     .eq("milestone_id", milestoneId)
     .order("created_at", { ascending: false })
     .limit(1);
@@ -100,7 +92,7 @@ async function markProjectCompleted(
 }
 
 /**
- * Releases a milestone and pays the freelancer via a Route transfer.
+ * Releases a milestone and records a simulated payout for the freelancer.
  * Returns ok=true when the milestone ends up released (or already was).
  *
  * `fromStatus` selects the legal pre-state: ready_for_review for the normal
@@ -116,28 +108,36 @@ export async function releaseAndPayout(
 
   const { data: milestone, error: loadError } = await supabase
     .from("milestones")
-    .select("id, project_id, title, amount, status")
+    .select("id, project_id, status")
     .eq("id", milestoneId)
     .maybeSingle();
 
   if (loadError) return { ok: false, error: loadError.message };
   if (!milestone) return { ok: false, error: "Milestone not found." };
 
-  // Already released after a recorded transfer is an idempotent success.
+  // Already released after a recorded payout is an idempotent success.
   if (milestone.status === "released") {
     const escrow = await latestEscrowTx(supabase, milestone.id);
+    if (escrow?.simulated_payout_id) {
+      return {
+        ok: true,
+        status: "released",
+        payout: "simulated",
+        payoutReference: escrow.simulated_payout_id,
+      };
+    }
     if (!escrow?.razorpay_transfer_id) {
       return {
         ok: false,
         error:
-          "This milestone is marked released without a recorded Razorpay Route transfer. Reconcile it before retrying.",
+          "This milestone is marked released without a recorded payout. Reconcile it before retrying.",
       };
     }
     return {
       ok: true,
       status: "released",
       payout: "transferred",
-      transferId: escrow.razorpay_transfer_id,
+      payoutReference: escrow.razorpay_transfer_id,
     };
   }
   if (milestone.status !== fromStatus) {
@@ -147,24 +147,7 @@ export async function releaseAndPayout(
     };
   }
 
-  // Who gets paid, and out of which captured payment.
-  const { data: project } = await supabase
-    .from("projects")
-    .select("freelancer_id")
-    .eq("id", milestone.project_id)
-    .maybeSingle();
-
-  const [freelancerResult, escrow] = await Promise.all([
-    supabase
-      .from("users")
-      .select("id, email, full_name, upi_id")
-      .eq("id", project?.freelancer_id ?? "")
-      .maybeSingle(),
-    latestEscrowTx(supabase, milestone.id),
-  ]);
-  const freelancer = freelancerResult.data;
-
-  const amountPaise = Math.round(Number(milestone.amount) * 100);
+  const escrow = await latestEscrowTx(supabase, milestone.id);
 
   // Never report a release when there is no captured payment to transfer.
   if (!escrow?.razorpay_payment_id) {
@@ -176,7 +159,7 @@ export async function releaseAndPayout(
   }
 
   if (escrow.razorpay_transfer_id) {
-    // Transfer already happened earlier (retry path) — finish the bookkeeping.
+    // A provider transfer from an earlier deployment already exists.
     const finalized = await finalizeRelease(
       supabase,
       milestone.id,
@@ -188,87 +171,96 @@ export async function releaseAndPayout(
       ok: true,
       status: "released",
       payout: "transferred",
-      transferId: escrow.razorpay_transfer_id,
+      payoutReference: escrow.razorpay_transfer_id,
     };
   }
 
-  if (!freelancer?.upi_id) {
-    return {
-      ok: false,
-      error:
-        "The freelancer has no UPI ID on file — ask them to add one (Settings → Payouts) before releasing funds.",
-    };
-  }
-
-  try {
-    // 1) Contact + fund account (both idempotent on Razorpay's side when
-    //    re-created with the same reference; errors surface to the caller).
-    const contact = await createRazorpayContact({
-      name: freelancer.full_name || freelancer.email || "Freelancer",
-      email: freelancer.email,
-      referenceId: `ms_${freelancer.id}`,
-    });
-    const fundAccount = await createRazorpayFundAccount({
-      contactId: contact.id as string,
-      vpa: freelancer.upi_id,
-    });
-
-    // 2) The transfer itself — unique_tag makes retries return the SAME
-    //    transfer, so a double-click or cron overlap can't double-pay.
-    const transfer = await createRazorpayTransfer({
-      paymentId: escrow.razorpay_payment_id,
-      fundAccountId: fundAccount.id as string,
-      amountPaise,
-      uniqueTag: `escrow_release_${milestone.id}`,
-      milestoneTitle: milestone.title,
-    });
-
-    // 3) Bookkeeping — record the transfer id, then flip status.
-    const { error: transactionError } = await supabase
-      .from("escrow_transactions")
-      .update({
-        razorpay_transfer_id: transfer.id as string,
-        status: "released" as const,
-      })
-      .eq("id", escrow.id);
-    if (transactionError) {
-      return {
-        ok: false,
-        error: `Razorpay transferred the funds, but the transfer record could not be saved: ${transactionError.message}. Retry safely.`,
-      };
-    }
-
+  if (escrow.simulated_payout_id) {
     const finalized = await finalizeRelease(
       supabase,
       milestone.id,
       milestone.project_id,
       fromStatus
     );
-    if (!finalized.ok) {
-      return {
-        ok: false,
-        error: `Razorpay transferred the funds, but the milestone could not be marked released: ${finalized.error}. Retry safely.`,
-      };
-    }
-
+    if (!finalized.ok) return { ok: false, error: finalized.error };
     return {
       ok: true,
       status: "released",
-      payout: "transferred",
-      transferId: transfer.id as string,
-    };
-  } catch (err) {
-    if (err instanceof RazorpayError) {
-      return {
-        ok: false,
-        error: `Payout failed: ${err.message} (milestone stays in review — the cron will retry).`,
-      };
-    }
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Payout failed.",
+      payout: "simulated",
+      payoutReference: escrow.simulated_payout_id,
     };
   }
+
+  if (process.env.PAYOUT_MODE !== "simulated") {
+    return {
+      ok: false,
+      error: "Payout mode must be set to simulated. Provider payouts are disabled.",
+    };
+  }
+  if (!process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_")) {
+    return {
+      ok: false,
+      error:
+        "Simulated payouts require a Razorpay test-mode key. Live payments cannot be released in simulation mode.",
+    };
+  }
+
+  const payoutReference = `sim_${milestone.id}`;
+  const { data: recorded, error: recordError } = await supabase
+    .from("escrow_transactions")
+    .update({
+      simulated_payout_id: payoutReference,
+      simulated_payout_at: new Date().toISOString(),
+      status: "released" as const,
+    })
+    .eq("id", escrow.id)
+    .eq("status", "locked")
+    .is("razorpay_transfer_id", null)
+    .is("simulated_payout_id", null)
+    .select("id")
+    .maybeSingle();
+
+  if (recordError) return { ok: false, error: recordError.message };
+
+  if (!recorded) {
+    const latest = await latestEscrowTx(supabase, milestone.id);
+    if (latest?.razorpay_transfer_id) {
+      const finalized = await finalizeRelease(
+        supabase,
+        milestone.id,
+        milestone.project_id,
+        fromStatus
+      );
+      if (!finalized.ok) return { ok: false, error: finalized.error };
+      return {
+        ok: true,
+        status: "released",
+        payout: "transferred",
+        payoutReference: latest.razorpay_transfer_id,
+      };
+    }
+    if (latest?.simulated_payout_id !== payoutReference) {
+      return {
+        ok: false,
+        error: "Could not record the simulated payout; refresh and retry.",
+      };
+    }
+  }
+
+  const finalized = await finalizeRelease(
+    supabase,
+    milestone.id,
+    milestone.project_id,
+    fromStatus
+  );
+  if (!finalized.ok) return { ok: false, error: finalized.error };
+
+  return {
+    ok: true,
+    status: "released",
+    payout: "simulated",
+    payoutReference,
+  };
 }
 
 /** Status-guarded release + project completion/unfreeze. */

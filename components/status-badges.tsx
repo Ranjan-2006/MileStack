@@ -50,7 +50,7 @@ export function MilestoneStatusBadge({ status }: { status: MilestoneStatus }) {
 /**
  * Dispute lifecycle tags — contrast variants of the two brand colors:
  *  - open case          → solid Primary #6A2C4A (needs attention)
- *  - won by freelancer  → solid Accent  #F3A766 (funds paid out)
+ *  - won by freelancer  → solid Accent  #F3A766 (milestone released)
  *  - won by client      → Accent outline (funds returned, calmer weight)
  */
 const DISPUTE_BADGES: Record<DisputeStatus, { label: string; variant: Variant }> = {

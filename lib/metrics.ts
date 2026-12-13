@@ -19,7 +19,17 @@ function inr(n: number) {
 export interface FreelancerOverview {
   projects: Project[];
   milestones: Milestone[];
+  payouts: FreelancerPayout[];
   metrics: Metric[];
+}
+
+export interface FreelancerPayout {
+  id: string;
+  milestoneId: string;
+  milestoneTitle: string;
+  amount: number;
+  reference: string;
+  createdAt: string | null;
 }
 
 /**
@@ -54,6 +64,40 @@ export async function getFreelancerOverview(): Promise<FreelancerOverview> {
   if (milestonesError) throw new Error(`Could not load project milestones: ${milestonesError.message}`);
 
   const allMilestones = (milestones ?? []) as Milestone[];
+  const milestoneIds = allMilestones.map((milestone) => milestone.id);
+  const { data: escrowTransactions, error: escrowError } = milestoneIds.length
+    ? await supabase
+        .from("escrow_transactions")
+        .select(
+          "id, milestone_id, simulated_payout_id, amount, simulated_payout_at"
+        )
+        .in("milestone_id", milestoneIds)
+        .not("simulated_payout_id", "is", null)
+        .order("simulated_payout_at", { ascending: false })
+    : { data: [], error: null };
+  if (escrowError) {
+    throw new Error(`Could not load freelancer payouts: ${escrowError.message}`);
+  }
+
+  const milestoneById = new Map(
+    allMilestones.map((milestone) => [milestone.id, milestone])
+  );
+  const payouts = (escrowTransactions ?? [])
+    .flatMap((transaction) => {
+      const milestone = milestoneById.get(transaction.milestone_id);
+      const reference = transaction.simulated_payout_id;
+      if (!milestone || !reference) return [];
+      return [{
+        id: transaction.id,
+        milestoneId: milestone.id,
+        milestoneTitle: milestone.title,
+        amount: Number(transaction.amount),
+        reference,
+        createdAt: transaction.simulated_payout_at,
+      }];
+    })
+    .slice(0, 10);
+
   const locked = sum(allMilestones.filter((m) => m.status === "funded_in_escrow"));
   const released = sum(allMilestones.filter((m) => m.status === "released"));
   const pendingReview = allMilestones.filter((m) => m.status === "ready_for_review");
@@ -76,15 +120,16 @@ export async function getFreelancerOverview(): Promise<FreelancerOverview> {
       hint: "Not yet funded",
     },
     {
-      label: "Total released",
+      label: "Released in app",
       value: inr(released),
-      hint: "Paid out to date",
+      hint: "Demo payouts are records only; no money sent",
     },
   ];
 
   return {
     projects: projectList,
     milestones: allMilestones,
+    payouts,
     metrics,
   };
 }
@@ -155,8 +200,9 @@ export async function getClientOverview(): Promise<ClientOverview> {
       hint: "Approve to release funds",
     },
     {
-      label: "Released to date",
+      label: "Released in app",
       value: inr(released),
+      hint: "Demo payouts are records only; no money sent",
     },
   ];
 

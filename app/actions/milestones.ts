@@ -17,10 +17,6 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/env";
 import {
-  RAZORPAY_NOT_CONFIGURED_ERROR,
-  isRazorpayConfigured,
-} from "@/lib/razorpay";
-import {
   parseFigmaFileKey,
   parseGithubPrInput,
   validateFigmaTarget,
@@ -400,19 +396,13 @@ export async function submitMilestoneForReview(
 }
 
 /**
- * Client approves work: ready_for_review -> released, executing the Razorpay
- * Route transfer to the freelancer's UPI.
- *
- * With payout env (service role + Razorpay keys) the shared executor runs:
- * transfer first (unique_tag-idempotent), then status-guarded release — a
- * failed payout leaves the milestone in review for the cron to retry.
- * Without that env (local dev), falls back to the plain RLS release so the
- * escrow state machine still works end-to-end minus the money movement.
+ * Client approves work: ready_for_review -> released. The shared executor
+ * records a simulated payout in the app ledger; it never calls a payout API.
  *
  * Caller check: only the project's client may release. The payout executor
  * uses the service role, which bypasses RLS, so the membership test must
  * happen here first — otherwise any signed-in user who learns a milestone
- * id could move escrow money.
+ * id could modify the escrow release ledger.
  */
 export async function releaseMilestone(
   milestoneId: string
@@ -450,17 +440,13 @@ export async function releaseMilestone(
     return {
       data: null,
       error:
-        "Only the client on this project can release funds. Freelancers cannot release their own milestones.",
+        "Only the client on this project can approve and record the simulated payout.",
     };
   }
 
   if (!isServiceRoleConfigured()) {
     return { data: null, error: SERVICE_ROLE_NOT_CONFIGURED_ERROR };
   }
-  if (!isRazorpayConfigured()) {
-    return { data: null, error: RAZORPAY_NOT_CONFIGURED_ERROR };
-  }
-
   const result = await releaseAndPayout(milestoneId);
   if (!result.ok) return { data: null, error: result.error ?? "Payout failed." };
 

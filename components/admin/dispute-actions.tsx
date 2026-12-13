@@ -33,7 +33,7 @@ export function DisputeActions({
   const run = (outcome: DisputeOutcome) => {
     const message =
       outcome === "release"
-        ? `Release ${amountLabel} to the freelancer for "${milestoneTitle}"?\n\nThis executes the Razorpay Route transfer, marks the milestone released, and closes the dispute.`
+        ? `Record a simulated payout of ${amountLabel} for "${milestoneTitle}"?\n\nNo money will be sent. This marks the milestone released and closes the dispute.`
         : `Refund ${amountLabel} back to the client for "${milestoneTitle}"?\n\nThis refunds the escrow payment, marks the milestone refunded, and closes the dispute.`;
     if (!window.confirm(message)) return;
 

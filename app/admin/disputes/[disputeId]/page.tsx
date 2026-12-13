@@ -265,8 +265,8 @@ export default async function DisputeResolutionPage({
           {isOpen ? (
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-4">
               <p className="max-w-xl text-sm text-muted-foreground">
-                Resolve below: releasing pays the freelancer from escrow
-                (Razorpay Route transfer); refunding returns the client&apos;s
+                Resolve below: releasing records a simulated payout for the
+                freelancer (no money is sent); refunding returns the client&apos;s
                 payment. Both close the dispute and unfreeze the project.
               </p>
               <DisputeActions
@@ -283,7 +283,7 @@ export default async function DisputeResolutionPage({
                   : "Refunded to client"}
               </Badge>
               <p className="text-sm text-muted-foreground">
-                This dispute was resolved — funds moved and the project is no
+                This dispute was resolved — the app ledger was updated and the project is no
                 longer frozen.
               </p>
             </div>

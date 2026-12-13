@@ -36,6 +36,15 @@ export class RazorpayError extends Error {
   }
 }
 
+function requireRazorpayTestMode() {
+  if (!process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_")) {
+    throw new RazorpayError(
+      "MileStack demo mode requires Razorpay test-mode keys. Live charges and payouts are disabled.",
+      400
+    );
+  }
+}
+
 async function razorpayFetch(path: string, init?: RequestInit): Promise<any> {
   const credentials = `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`;
   const res = await fetch(`${API_BASE}${path}`, {
@@ -69,6 +78,7 @@ export async function createRazorpayOrder(input: {
   receipt: string;
   notes: Record<string, string>;
 }) {
+  requireRazorpayTestMode();
   return razorpayFetch("/orders", {
     method: "POST",
     body: JSON.stringify({
@@ -82,67 +92,6 @@ export async function createRazorpayOrder(input: {
 
 export async function fetchRazorpayOrder(orderId: string) {
   return razorpayFetch(`/orders/${encodeURIComponent(orderId)}`);
-}
-
-/* ------------------------------------------------------------------ *
- * Razorpay Route payouts — contacts → fund accounts → transfers.
- * Money only ever moves to the freelancer's own UPI VPA.
- * ------------------------------------------------------------------ */
-
-export async function createRazorpayContact(input: {
-  name: string;
-  email: string;
-  referenceId: string;
-}) {
-  return razorpayFetch("/contacts", {
-    method: "POST",
-    body: JSON.stringify({
-      name: input.name,
-      email: input.email,
-      reference_id: input.referenceId,
-      type: "customer",
-    }),
-  });
-}
-
-export async function createRazorpayFundAccount(input: {
-  contactId: string;
-  vpa: string;
-}) {
-  return razorpayFetch("/fund_accounts", {
-    method: "POST",
-    body: JSON.stringify({
-      contact_id: input.contactId,
-      account_type: "vpa",
-      vpa: { address: input.vpa },
-    }),
-  });
-}
-
-/**
- * Route transfer: moves a captured milestone payment to the freelancer's
- * fund account. `uniqueTag` is the idempotency key — retries (webhook + cron
- * racing, or a re-run after a transient DB failure) return the SAME transfer
- * instead of paying twice.
- */
-export async function createRazorpayTransfer(input: {
-  paymentId: string;
-  fundAccountId: string;
-  amountPaise: number;
-  uniqueTag: string;
-  milestoneTitle: string;
-}) {
-  return razorpayFetch("/transfers", {
-    method: "POST",
-    body: JSON.stringify({
-      payment_id: input.paymentId,
-      fund_account_id: input.fundAccountId,
-      amount: input.amountPaise,
-      currency: "INR",
-      unique_tag: input.uniqueTag,
-      narration: input.milestoneTitle.slice(0, 250),
-    }),
-  });
 }
 
 export async function fetchRazorpayPayment(paymentId: string) {
@@ -160,6 +109,7 @@ export async function createRazorpayRefund(input: {
   amountPaise: number;
   notes: Record<string, string>;
 }) {
+  requireRazorpayTestMode();
   return razorpayFetch(
     `/payments/${encodeURIComponent(input.paymentId)}/refund`,
     {
@@ -178,6 +128,7 @@ export async function captureRazorpayPayment(
   paymentId: string,
   amountPaise: number
 ) {
+  requireRazorpayTestMode();
   return razorpayFetch(`/payments/${encodeURIComponent(paymentId)}/capture`, {
     method: "POST",
     body: JSON.stringify({ amount: amountPaise, currency: "INR" }),

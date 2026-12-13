@@ -19,10 +19,8 @@ export const metadata = {
 };
 
 /**
- * /dashboard/settings — contact + payout details. The UPI VPA stored here
- * is where Razorpay Route transfers land when a milestone is released, so
- * freelancers must set it before their first approval (payouts read it
- * server-side; the browser never sees it again after saving).
+ * /dashboard/settings — contact + payout profile details. Simulated payouts
+ * do not use the saved UPI ID or send money to an external account.
  */
 export default async function SettingsPage() {
   if (!isSupabaseConfigured()) {
@@ -58,8 +56,7 @@ export default async function SettingsPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
         <p className="mt-1 text-foreground/70">
-          Your contact and payout details — used on contracts and by the
-          payout executor.
+          Your contact details and payout profile.
         </p>
       </div>
 
@@ -67,9 +64,8 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>Payout &amp; profile</CardTitle>
           <CardDescription>
-            When the client approves a milestone, the escrow amount is
-            transferred to the UPI ID below via Razorpay Route. Set it before
-            work starts — a release cannot complete without it.
+            Payouts are simulated for testing and recorded in your dashboard.
+            No money is sent to the UPI ID below.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -90,17 +86,18 @@ export default async function SettingsPage() {
         <CardContent className="text-sm text-foreground/75">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
-              The client&apos;s deposit is captured by Razorpay and held
-              against the milestone — no funds reach you up front.
+              Use Razorpay test mode to exercise the deposit flow without
+              charging real money.
             </li>
             <li>
-              On approval (or auto-release), the milestone amount is sent to
-              your UPI VPA as a Route transfer. Transfers are idempotent — a
-              retry or double approval can never pay twice.
+              On approval (or auto-release), MileStack records a simulated
+              payout in the app ledger. It does not call a transfer API or
+              send funds to a bank or UPI account.
             </li>
             <li>
-              Payouts fail safely: if a transfer cannot complete, the milestone
-              stays awaiting review and the hourly cron retries automatically.
+              The dashboard labels each simulated payout and shows its
+              reference and amount; simulated releases require a Razorpay
+              test-mode key.
             </li>
           </ul>
         </CardContent>

@@ -17,9 +17,9 @@ import { cn } from "@/lib/utils";
  *    or asks the server to check the PR state (fixes the silent webhook
  *    dead-end — a merged PR flips the milestone even without a webhook)
  *  - either member: verifies a Figma milestone via the API (5-day timer),
- *    or the client approves & releases escrow (Razorpay Route payout)
+ *    or the client approves & records a simulated payout
  *
- * "Approve & Release Funds" is the money button — solid Primary #6A2C4A.
+ * "Approve & Record Payout" records a demo ledger entry, not a money transfer.
  */
 export function MilestoneActions({
   milestoneId,
@@ -86,7 +86,7 @@ export function MilestoneActions({
         ? "Verify in Figma"
         : action === "check-github"
           ? "Check PR"
-          : "Approve & Release Funds";
+          : "Approve & Record Payout";
 
   return (
     <Button

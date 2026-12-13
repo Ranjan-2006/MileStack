@@ -7,11 +7,19 @@ import { MetricCard } from "@/components/dashboard/metric-card";
 import { ProjectCard } from "@/components/dashboard/project-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { getFreelancerOverview } from "@/lib/metrics";
 import type { UserRole } from "@/lib/types";
+import { formatINR } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +131,47 @@ export default async function FreelancerDashboardPage({
           <MetricCard key={metric.label} {...metric} />
         ))}
       </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Payout history</CardTitle>
+          <CardDescription>
+            Demo payouts update the app ledger only; they do not send money to
+            a bank or UPI account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {overview.payouts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No released payouts yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {overview.payouts.map((payout) => (
+                <li
+                  key={payout.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <p className="font-medium">{payout.milestoneTitle}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {payout.createdAt &&
+                        `${new Date(payout.createdAt).toLocaleString("en-IN")} · `}
+                      <span className="font-mono">{payout.reference}</span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">Simulated</Badge>
+                    <span className="font-semibold tabular-nums">
+                      {formatINR(payout.amount)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <section className="space-y-5">
         <h2 className="text-xl font-semibold">Your projects</h2>

@@ -226,9 +226,8 @@ function friendlyProfileError(raw: string): string {
 }
 
 /**
- * Saves the signed-in user's contact + payout details. The UPI VPA is where
- * Route transfers land on release — payouts read it server-side (service
- * role), so it must be right before work starts, not after approval.
+ * Saves the signed-in user's contact + payout profile. The UPI VPA is stored
+ * as profile data; demo releases do not use it to send money.
  * RLS scopes the update to the caller's own row; the 00003 guard rejects
  * identity fields and re-validates the VPA.
  */
@@ -280,7 +279,7 @@ export async function updatePayoutProfile(
   return {
     error: null,
     message: upiId
-      ? "Payout details saved — future releases transfer to this UPI ID."
-      : "Details saved. Add a UPI ID before your first release so payouts can be sent.",
+      ? "Payout details saved. Releases are simulated in the app and do not send money to this UPI ID."
+      : "Details saved. UPI is optional for simulated payouts; no money is sent.",
   };
 }
