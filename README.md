@@ -24,6 +24,14 @@ Built with Next.js 16, Supabase and Razorpay for HackOdisha 6.0.
 
 ---
 
+## Screenshots
+
+The landing page states the offer and the three steps in one screen.
+
+<img src="docs/screenshots/landing-page.png" alt="MileStack landing page: ship work with clarity, get paid by milestone" width="100%" />
+
+---
+
 ## 1. Base idea
 
 Freelance work is usually paid in two bad ways. Either the client pays everything first and hopes for the work, or the freelancer works first and hopes for the money. MileStack splits the job into milestones and holds the money for each milestone in escrow.
